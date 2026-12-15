@@ -2,6 +2,10 @@
 
 Compare lane-change controllers and replay measured traffic in a browser. The two experiments share a viewer and use independent data.
 
+[Open the live lab](https://young-skyyy.github.io/vehicle-dynamics-toolkit/) or build it locally. GitHub Pages publishes only the self-contained viewer after the lab tests pass on main.
+
+Use `?speed=12&length=24&play=1` to start a lane change or `?mode=following&episode=1&play=1` to start the highest-error episode. Episodes are numbered from 1 in descending order of gap RMSE. Browsers with reduced motion enabled start paused.
+
 From the repository root, run these commands with Python 3.10–3.12.
 
 ```bash

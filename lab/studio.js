@@ -267,6 +267,20 @@ $('save').onclick=()=>{
  a.href=URL.createObjectURL(new Blob([rows.map(r=>r.join(',')).join('\r\n')],{type:'text/csv'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 const vehicle=new Image()
-vehicle.onload=()=>{window.onresize=draw;load()}
+function openReplay(){
+ const params=new URLSearchParams(location.search)
+ real=params.get('mode')==='following'
+ const episode=Number(params.get('episode'))
+ if(Number.isInteger(episode)&&episode>=1&&episode<=data.roads.length)cfg.ep=episode-1
+ const speed=Number(params.get('speed')),length=Number(params.get('length'))
+ if([6,8,12].includes(speed))cfg.v=speed
+ if([24,30,42].includes(length))cfg.len=length
+ load()
+ if(params.get('play')==='1'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  seek(real?0:Math.round(8/cfg.v/step))
+  toggle()
+ }
+}
+vehicle.onload=()=>{window.onresize=draw;openReplay()}
 vehicle.src=$('coupe').src
 $('zoom').onclick=()=>{closeup=!closeup;$('zoom').textContent=closeup?'Wide view':'Close-up';draw()}
