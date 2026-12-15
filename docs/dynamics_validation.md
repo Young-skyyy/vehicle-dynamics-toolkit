@@ -127,7 +127,7 @@ python scripts/compare_measured_trace.py --reference measured.csv --actual simul
 上面只是字段格式和阈值示例，不是实际车辆记录或项目达标要求。报告计算最大绝对误差、
 RMSE、逐字段判定和两个 CSV 的 SHA-256，保留来源声明。来源由调用者提供，程序
 不会自动认证其真实性；模型必须复用相同车型参数、工况和控制时间线。
-仓库没有实测数据，因此当前实车精度状态仍为 NOT_VALIDATED。
+[NGSIM trajectories](../lab/README.md) evaluate following behavior only. Full vehicle accuracy remains NOT_VALIDATED.
 
 ## 证据的边界
 
