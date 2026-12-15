@@ -7,18 +7,48 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Star](https://img.shields.io/github/stars/Young-skyyy/vehicle-dynamics-toolkit?style=social)](https://github.com/Young-skyyy/vehicle-dynamics-toolkit)
 
-**An automotive electronics test platform built with Python, C++ and ROS2. It provides virtual CAN/ECU scenarios, ISO 14229 UDS diagnostic testing, vehicle-dynamics model validation, fault injection, cross-language comparison and automated regression through pytest and GitHub Actions.**
-
----
+Simulate vehicle motion, inspect CAN and UDS traffic, and test fault recovery without a physical ECU. The Python and C++ models share regression scenarios with ROS 2 and FMU replay.
 
 ## Interactive vehicle lab
 
-After installing with `pip install -e ".[test]"`, run `python -m lab.build` from the repository root and open **build/lab/index.html** offline. The Python 3.12 CI job also exports the page and CSVs as **vehicle-lab**.
+**[▶ Lane change](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?speed=8&length=30&play=1)** · **[▶ Car following](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=following&episode=1&play=1)** · [Open paused](https://young-skyyy.github.io/vehicle-dynamics-toolkit/)
 
-- Replay 41 US-101 NGSIM episodes. Default IDM beats constant speed on gap RMSE in 30/41 cases. Inspect the 11 losses directly.
-- Compare 27 Pure Pursuit lane changes across speed, curvature and lookahead. The 8 m/s, 30 m case trades 4.43 vs 11.16 cm tracking RMSE for 3.62 vs 2.60 degrees peak steering.
+Click the preview to start a synchronized replay. Change the lookahead, scrub the plots or export the selected run as CSV. No installation required.
 
-[Data source, limitations and reproduction guide](lab/README.md)
+[![Replay a 30 m lane change at 8 m/s with 4 m and 8 m lookaheads, synchronized lateral error and steering plots](docs/lab-lane.png)](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?speed=8&length=30&play=1)
+
+<details>
+<summary><strong>Pick a lane change</strong> · 9 speed and length combinations</summary>
+
+Each cell shows lateral RMSE in centimeters for **4 m / 8 m** lookahead. Click a pair to replay that maneuver. The viewer also offers 6 m lookahead.
+
+| Speed | 24 m change | 30 m change | 42 m change |
+|---|---:|---:|---:|
+| 6 m/s | [4.36 / 17.71](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?speed=6&length=24&play=1) | [2.78 / 11.46](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?speed=6&length=30&play=1) | [1.37 / 5.54](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?speed=6&length=42&play=1) |
+| 8 m/s | [6.75 / 17.02](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?speed=8&length=24&play=1) | [4.43 / 11.16](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?speed=8&length=30&play=1) | [2.24 / 5.78](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?speed=8&length=42&play=1) |
+| 12 m/s | [18.46 / 22.07](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?speed=12&length=24&play=1) | [11.46 / 16.37](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?speed=12&length=30&play=1) | [5.39 / 10.24](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?speed=12&length=42&play=1) |
+
+At 8 m/s over 30 m, shorter lookahead reduces lateral RMSE from 11.16 to 4.43 cm, but peak steering rises from 2.60° to 3.62°.
+
+</details>
+
+<details>
+<summary><strong>Inspect a prediction miss</strong> · Measured vs. predicted car following</summary>
+
+[![Open the US-101 episode with the largest IDM gap error](docs/lab-following.png)](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=following&episode=1&play=1)
+
+IDM improves on constant speed in 30 of 41 US-101 episodes. [Watch the largest IDM miss](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=following&episode=1&play=1) or [compare the smallest IDM error](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=following&episode=41&play=1).
+
+| Gap RMSE | IDM | Constant speed |
+|---|---:|---:|
+| All 41 episodes | 4.91 m | 7.77 m |
+| Largest IDM miss | 16.12 m | 4.09 m |
+
+The measured traces evaluate following behavior only. The lane changes are simulations.
+
+</details>
+
+[Data, model limits and offline instructions](lab/README.md)
 
 ## Reproducible End-to-End Showcase
 
