@@ -11,6 +11,15 @@
 
 ---
 
+## Interactive vehicle lab
+
+After installing with `pip install -e ".[test]"`, run `python -m lab.build` from the repository root and open **build/lab/index.html** offline. The Python 3.12 CI job also exports the page and CSVs as **vehicle-lab**.
+
+- Replay 41 US-101 NGSIM episodes. Default IDM beats constant speed on gap RMSE in 30/41 cases. Inspect the 11 losses directly.
+- Compare 27 Pure Pursuit lane changes across speed, curvature and lookahead. The 8 m/s, 30 m case trades 4.43 vs 11.16 cm tracking RMSE for 3.62 vs 2.60 degrees peak steering.
+
+[Data source, limitations and reproduction guide](lab/README.md)
+
 ## Reproducible End-to-End Showcase
 
 ![Reference-vehicle showcase: physical state and CAN observations](docs/showcase_overview.png)
@@ -161,7 +170,7 @@ Run `python scripts/validate_physics.py` for 34 independent analytical checks an
 
 Legacy Camry/Civic/Tiguan benchmark values lack traceable trim/source/test-condition metadata and are **UNVERIFIED**. They no longer contribute a real-vehicle PASS rate. The source catalog records the exact 2021 Tiguan Allspace 1.5 TSI 110 kW manual trim from [Volkswagen's published technical data](https://www.volkswagen-newsroom.com/en/the-new-tiguan-allspace-test-drives-7543/technical-data-7556), with missing model parameters identified. A manufacturer specification alone cannot calibrate the torque curve, gear ratios or tires.
 
-`scripts/compare_measured_trace.py` accepts external, aligned SI telemetry and simulation CSVs with declared provenance, conditions, units and error limits. No measured dataset is bundled, so real-vehicle accuracy remains **NOT_VALIDATED**. See [validation procedure](docs/dynamics_validation.md).
+`scripts/compare_measured_trace.py` accepts external, aligned SI telemetry and simulation CSVs with declared provenance, conditions, units and error limits. The NGSIM fixture evaluates following behavior only. Full physical plant accuracy remains **NOT_VALIDATED**. See [validation procedure](docs/dynamics_validation.md).
 
 The reference plant uses a simplified powertrain, fixed 0.8g maximum brake command, linear tires and a kinematic approximation below 1 m/s. It does not model ABS, combined slip, load transfer or clutch transients. Coolant/SOC are held auxiliary values; synthetic wheel-speed noise and other demo signals are not a wheel/thermal/battery physics model.
 

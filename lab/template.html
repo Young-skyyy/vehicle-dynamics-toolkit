@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vehicle Dynamics Lab</title><style>__studio.css__</style></head>
+<body><img hidden id="coupe" alt="" src="data:image/png;base64,__CAR__"><main>
+<header>
+<div class="identity"><svg width="40" height="30" viewBox="0 0 40 30" fill="none" stroke-width="3.3"><path stroke="#162328" d="M0 23H9C20 23 17 7 30 7H40"/><path stroke="#bd442a" d="M0 15H8C20 15 17 27 31 27H40"/><path stroke="#17659b" d="M0 7H8C20 7 17 17 31 17H40"/></svg>Vehicle Dynamics<span> Lab</span></div>
+<nav><button id="lane">Lane change</button><button id="road">Car following</button></nav>
+<div class="tools"><button id="help">Guide</button><button id="save"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.5"><path d="M8 1v9M4 6l4 4 4-4M2 10v4h12v-4"/></svg>Export CSV</button></div>
+</header>
+<div class="settings"><div id="controls"></div><button id="defaults">Reset</button></div>
+<div class="desk">
+<div class="viewport"><canvas id="view" aria-label="Synchronized vehicle replays"></canvas></div>
+<div class="plots"><section><div class="line"><strong id="metric"></strong><span id="read0"></span></div><canvas id="c0"></canvas></section>
+<section><div class="line"><strong id="metric2"></strong><span id="read1"></span></div><canvas id="c1"></canvas></section></div>
+<div class="transport"><button id="play" aria-label="Play or pause">▶</button><button id="reset" title="Rewind">↤</button><time id="now"></time><input id="time" type="range" min="0" step="1" aria-label="Playback time"><button id="rate">1×</button><button id="peak">Peak</button><button id="zoom">Wide view</button></div>
+</div>
+<div class="sub"><span id="phase"></span><span id="note"></span></div>
+<div class="results"><div><h2 id="heading"></h2><div id="summary"></div><p id="verdict"></p></div>
+<div><h2 id="explore"></h2><div id="matrix"></div></div></div>
+<footer><span id="source"></span><span>Vehicle Dynamics Toolkit</span></footer>
+
+<dialog id="guide"><button id="close">Close ×</button><h2>Reading the plots</h2>
+<h3>Lane change</h3>
+Both runs follow the same dashed path. The colored trail tracks the rear axle. The ring marks the point the controller aims for. The camera follows A in close-up. Switch to the wide view to see both lanes. The car is illustrative.
+<p>Select a cell to change speed and maneuver length. The table reports the root mean square lateral error (RMSE) during the bend. The shaded band spans ±5 cm. Settling time starts at the end of the bend and ends when the rear axle stays within that band for the rest of the run.</p>
+<h3>Car following</h3>
+A shows the observed follower. B shows the Intelligent Driver Model (IDM) prediction, with a dashed outline at the observed position. Both use the same leader on the right. Gap means bumper-to-bumper distance. A negative gap indicates overlap.
+<p>The prediction uses the initial follower speed and gap, then only the measured leader speed. The baseline holds the initial follower speed constant. Playback linearly interpolates between 10 Hz samples. Scores and exports use the original samples.</p>
+<h3>Playback</h3>
+Click a plot or drag the slider to seek. Press Space to play or pause and use the arrow keys to step by 0.1 s. Peak jumps to the largest absolute lateral error across both runs or the largest absolute gap error.
+<p>Lane changes use a linear tire model. The <a href="https://data.transportation.gov/d/8ect-6jqj">FHWA NGSIM US-101</a> data evaluate following behavior only. The experiments are independent.</p></dialog>
+</main><script>const data=__DATA__;</script><script>__studio.js__</script></body></html>
