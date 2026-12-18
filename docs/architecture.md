@@ -9,6 +9,7 @@
 | `observations.py` | Check the independent EngineData wire layout, timing and physical values from received frames. |
 | `lab/pursuit.py` and `lab/follow.py` | Define paired steering trials and recording-level holdouts. The reusable controllers have no dependency on the datasets. |
 | `lab/experiments.py` and `lab/inspection.py` | Run the trials, compute scores and inject faults into copies of a saved capture. |
+| `lab/a2d2_source.py`, `lab/road_test.py` and `lab/a2d2.py` | Verify bus archives, align the clocks, freeze the pedal fit, replay the plant and independently check the saved CSVs. Only the aggregate report enters the lab. |
 | `lab/build.py` and `lab/view/` | Write full-precision tables and embed the rounded traces in a self-contained viewer. Browser playback never feeds back into scoring. |
 
 ## State and units

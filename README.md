@@ -3,11 +3,11 @@
 [![Tests](https://github.com/Young-skyyy/vehicle-dynamics-toolkit/actions/workflows/test.yml/badge.svg)](https://github.com/Young-skyyy/vehicle-dynamics-toolkit/actions/workflows/test.yml)
 [![Vehicle lab](https://github.com/Young-skyyy/vehicle-dynamics-toolkit/actions/workflows/lab-pages.yml/badge.svg)](https://github.com/Young-skyyy/vehicle-dynamics-toolkit/actions/workflows/lab-pages.yml)
 
-Test steering control in simulation, replay measured freeway traffic and trace a CAN fault back to the byte that changed. Each experiment includes a baseline, a way to reproduce the result and a failure case to investigate.
+Replay a real Audi Q7 e-tron through a vehicle model, compare steering controllers, test car following and trace a CAN fault back to the byte that changed. Each experiment includes a baseline, a way to reproduce the result and a failure case to investigate.
 
 ## Interactive vehicle lab
 
-**[Steering delay](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?speed=12&length=24&steering=limited&play=1)** · **[US-101 car following](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=following&episode=1&model=fitted&play=1)** · **[CAN bit flip](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=bus&fault=bit_flip)** · [Open paused](https://young-skyyy.github.io/vehicle-dynamics-toolkit/)
+**[Audi road test](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=validation)** · **[Steering delay](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?speed=12&length=24&steering=limited&play=1)** · **[US-101 car following](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=following&episode=1&model=fitted&play=1)** · **[CAN bit flip](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=bus&fault=bit_flip)** · [Open paused](https://young-skyyy.github.io/vehicle-dynamics-toolkit/)
 
 Click the image to replay a lane change. Switch steering models, drag either plot to inspect a sample or download the traces as CSV. The viewer runs in the browser without installation.
 
@@ -15,9 +15,19 @@ Click the image to replay a lane change. Switch steering models, drag either plo
 
 | Experiment | What to look for |
 |---|---|
+| [Audi A2D2 road test](docs/road-test.md) | The model beats a constant-initial-value baseline on all four pooled signals over **83,000 held-out samples**. Both drives still miss the speed and yaw-rate peak limits. [Inspect the second drive](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=validation&run=20190401145936). |
 | [Pure Pursuit on 27 lane-change settings](docs/tracking.md) | At 12 m/s over 24 m, 4 m lookahead beats 8 m with ideal steering (18.46 vs 22.07 cm lateral RMSE). With actuator limits the errors nearly tie (24.97 vs 24.66 cm), yet the shorter lookahead takes **4.79 vs 2.05 s** to settle. |
 | [IDM on 41 measured episodes](docs/following.md) | Fit the time headway on two recordings and test on the third. Pooled gap RMSE falls from **4.907 to 4.371 m**, but two of the three recordings get worse. The default stays at 1.5 s. |
 | [EngineData on a virtual CAN bus](docs/observations.md) | Flip one speed bit at 8.00 s. Frame count and timing still pass. Decoding the raw payload reveals a **0.64 km/h** change in the transmitted speed. Try a 3 ms delay to see the timing check fail instead. |
+
+<details>
+<summary><strong>Check the road-test results</strong> · 332 five-second windows across two unseen drives</summary>
+
+[![Compare Audi Q7 road-test errors and limits for speed, yaw rate and two acceleration channels](docs/lab-validation.png)](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=validation)
+
+[Run 1](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=validation&run=20190401121727) · [Run 2](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=validation&run=20190401145936) · [Source and method](docs/road-test.md)
+
+</details>
 
 <details>
 <summary><strong>Pick an ideal-steering lane change</strong> · 9 speed and length combinations</summary>
@@ -71,6 +81,16 @@ python -m pytest tests -q
 
 Open `build/lab/index.html` offline. The same directory holds full-precision CSVs, the three recording splits, a JSON report and the original CAN capture. The [lab guide](lab/README.md) documents the data source, scoring and file formats.
 
+### Replay the Audi bus recordings
+
+```bash
+python -m lab.a2d2 --download --verify
+```
+
+This separate experiment downloads three [Audi A2D2](https://a2d2-dataset.github.io/) bus archives (440 MB total, [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/)). The first recording fits the pedal map. Two later drives test speed, yaw rate and both acceleration channels. Open `build/road-test/20190401145936/review.html` to inspect the largest speed miss. You can scrub through all 149 windows of that drive.
+
+`--verify` checks reproducibility. Add `--check` to enforce the accuracy limits. The current model fails that check. The public viewer uses [aggregate scores](lab/data/road-test.json) and needs no download.
+
 ### Run and recheck the CAN/UDS scenario
 
 ```bash
@@ -100,7 +120,7 @@ python scripts/check_fmu_install.py --compiler c++ --output build/fmu/report.jso
 
 The first command checks 34 analytical results. The C++ runner and native FMU each replay 12 scenarios with 18,600 samples against Python. The FMU test also checks 198 CAN/UDS observations. Use `python -m vehicle_dynamics_toolkit --with-fmu --compiler c++` to include the FMU in the 20-second scenario.
 
-**Scope.** The plant uses linear tires, a simplified powertrain and a low-speed kinematic approximation. The steering actuator parameters are illustrative. US-101 observations test car following only. Full vehicle accuracy remains `NOT_VALIDATED`. For external measurements, see [trace alignment and acceptance criteria](docs/dynamics_validation.md) and [the comparison script](scripts/compare_measured_trace.py).
+**Scope.** The plant uses linear tires, a simplified powertrain and a low-speed kinematic approximation. The steering actuator parameters are illustrative. US-101 observations test car following only. The [measured road test](docs/road-test.md) exposes low-speed launch errors. Full vehicle accuracy remains `NOT_VALIDATED`. For external measurements, see [trace alignment and acceptance criteria](docs/dynamics_validation.md) and [the comparison script](scripts/compare_measured_trace.py).
 
 <details>
 <summary>Build and run ROS 2 Humble on Ubuntu 22.04</summary>

@@ -1,6 +1,6 @@
 # Vehicle Dynamics Lab
 
-Compare steering response, replay measured traffic and inspect EngineData bytes in a single offline viewer.
+Check a road test, compare steering response, replay measured traffic and inspect EngineData bytes in a single offline viewer.
 
 [Open the live lab](https://young-skyyy.github.io/vehicle-dynamics-toolkit/) or build it locally. GitHub Pages publishes only the self-contained viewer after the lab tests pass on main.
 
@@ -15,6 +15,12 @@ python -m pytest tests/test_lab.py tests/test_tracking.py tests/test_following.p
 ```
 
 Open `build/lab/index.html` offline. The Python 3.12 test job also uploads the **vehicle-lab** artifact. The page embeds the traces and illustrative overhead vehicle artwork. The generated coupe image represents a generic vehicle.
+
+## Audi road test
+
+Open [the pooled results](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=validation) or use `?mode=validation&run=20190401145936` for the second drive. Choose 1, 3 or 5 seconds to see how the plant compares with holding the initial readings. The left table covers all scored samples. Changing the horizon only changes the bars.
+
+[Reproduction instructions](../docs/road-test.md) cover the source archives, input mapping and local window reviews. `lab.build` embeds only `data/road-test.json`. No Audi measurements enter the public HTML.
 
 ## Lane change
 

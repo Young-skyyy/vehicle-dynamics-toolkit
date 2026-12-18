@@ -37,16 +37,20 @@ $("matrix").onclick = (e) => {
     load();
   }
 };
-function showMode(mode, key = "bit_flip") {
+function showMode(mode, key) {
   stop();
   const bus = mode === "bus";
+  const validation = mode === "validation";
   $("inspector").hidden = !bus;
-  $("experiments").hidden = bus;
-  $("save").hidden = bus;
+  $("road-test").hidden = !validation;
+  $("experiments").hidden = bus || validation;
+  $("save").hidden = bus || validation;
   $("bus").className = bus ? "on" : "";
-  if (bus) {
+  $("validation").className = validation ? "on" : "";
+  if (bus || validation) {
     $("lane").className = $("road").className = "";
-    inspection(key);
+    if (bus) inspection(key ?? "bit_flip");
+    else roadTest(key);
   } else {
     real = mode === "following";
     load();
@@ -156,6 +160,7 @@ $("defaults").onclick = () => {
 $("lane").onclick = () => showMode("lane");
 $("road").onclick = () => showMode("following");
 $("bus").onclick = () => showMode("bus");
+$("validation").onclick = () => showMode("validation");
 $("help").onclick = () => {
   stop();
   $("guide").showModal();
@@ -174,7 +179,7 @@ for (const id of ["c0", "c1"]) {
   };
 }
 window.onkeydown = (e) => {
-  if (!$("inspector").hidden || $("guide").open || e.target.tagName === "SELECT") return;
+  if ($("experiments").hidden || $("guide").open || e.target.tagName === "SELECT") return;
   if (e.code === "Space" && e.target.tagName !== "BUTTON") {
     e.preventDefault();
     toggle();
@@ -214,6 +219,10 @@ $("save").onclick = () => {
 const vehicle = new Image();
 function openReplay() {
   const params = new URLSearchParams(location.search);
+  if (params.get("mode") === "validation") {
+    showMode("validation", params.get("run"));
+    return;
+  }
   if (params.get("mode") === "bus") {
     const key = params.get("fault");
     showMode("bus", Object.hasOwn(mutations, key) ? key : "bit_flip");
@@ -236,7 +245,7 @@ function openReplay() {
 }
 vehicle.onload = () => {
   window.onresize = () => {
-    if ($("inspector").hidden) draw();
+    if (!$("experiments").hidden) draw();
   };
   openReplay();
 };

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Replay Audi A2D2 measurements through the Python plant, compare held-out recordings against explicit limits and inspect each window locally. The public lab shows aggregate metrics.
+
 - Compare ideal and constrained steering in 27 paired closed-loop runs. Score fitted IDM headway on unseen US-101 recordings.
 - Audit captured EngineData against physical samples. Exercise four corruptions and the original capture in the offline viewer.
 - Split tracking, following, integration and observation checks into package modules. Retain the original following imports.

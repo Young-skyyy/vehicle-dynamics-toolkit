@@ -1,0 +1,39 @@
+name: Reproduce Audi A2D2 results
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "lab/a2d2*.py"
+      - "lab/road_test.py"
+      - "lab/road_review.html"
+      - "lab/data/road-test.json"
+      - "src/vehicle_dynamics_toolkit/simulation.py"
+      - "src/vehicle_dynamics_toolkit/vehicle.py"
+      - "src/vehicle_dynamics_toolkit/kinematics.py"
+      - "src/vehicle_dynamics_toolkit/lateral_dynamics.py"
+      - "src/vehicle_dynamics_toolkit/trace_validation.py"
+      - "tests/road_browser.cjs"
+      - ".github/workflows/road-test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e .
+      - name: Check pinned inputs and reproduce the published errors
+        run: python -m lab.a2d2 --download --verify
+      - name: Compare both local viewers with the computed peaks
+        run: |
+          npm install --prefix "$RUNNER_TEMP/lab-tests" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          NODE_PATH="$RUNNER_TEMP/lab-tests/node_modules" node tests/road_browser.cjs
+      # Do not upload or cache measurements, per-sample errors or local reviews.

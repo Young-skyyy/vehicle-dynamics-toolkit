@@ -4,10 +4,39 @@
 <body><img hidden id="coupe" alt="" src="data:image/png;base64,__CAR__"><main>
 <header>
 <div class="identity"><svg width="40" height="30" viewBox="0 0 40 30" fill="none" stroke-width="3.3"><path stroke="#162328" d="M0 23H9C20 23 17 7 30 7H40"/><path stroke="#bd442a" d="M0 15H8C20 15 17 27 31 27H40"/><path stroke="#17659b" d="M0 7H8C20 7 17 17 31 17H40"/></svg>Vehicle Dynamics<span> Lab</span></div>
-<nav><button id="lane">Lane change</button><button id="road">Car following</button><button id="bus">CAN audit</button></nav>
+<nav><button id="lane">Lane change</button><button id="road">Car following</button><button id="bus">CAN audit</button><button id="validation">Road test</button></nav>
 <div class="tools"><button id="help">Guide</button><button id="save"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.5"><path d="M8 1v9M4 6l4 4 4-4M2 10v4h12v-4"/></svg>Export CSV</button></div>
 </header>
 <section id="inspector" hidden></section>
+<section id="road-test" hidden>
+<div class="road-heading">
+<h1>Audi Q7 e-tron road test</h1>
+<div><label for="recording">Test data</label> <select id="recording"></select></div>
+</div>
+<p id="road-counts" aria-live="polite"></p>
+<div class="road-panels">
+<section>
+<h2>All samples</h2>
+<div id="road-scores"></div>
+<p id="road-checks"></p>
+<p id="road-finding"></p>
+</section>
+<section>
+<div class="line">
+<h2>RMSE at each horizon</h2>
+<div class="seg" role="group" aria-label="Time after initialization" id="horizons"></div>
+</div>
+<div id="road-chart" aria-live="polite"></div>
+<p>Each pair keeps the same scale across horizons. Shorter bars mean less error. The baseline holds each signal at its initial value. Times correspond to steps 50, 150 and 250.</p>
+</section>
+</div>
+<section class="road-method">
+<h2>Test protocol</h2>
+<p id="road-protocol"></p>
+<p>The report includes stops. Hybrid power delivery, axle loads and cornering stiffness remain uncalibrated. The viewer contains aggregate errors only.</p>
+<p><a href="https://a2d2-dataset.github.io/">Audi A2D2 dataset</a> · <a href="https://creativecommons.org/licenses/by-nd/4.0/">CC BY-ND 4.0</a> · <a href="https://github.com/Young-skyyy/vehicle-dynamics-toolkit/blob/main/docs/road-test.md">Method and reproduction</a></p>
+</section>
+</section>
 <section id="experiments">
 <div class="settings"><div id="controls"></div><button id="defaults">Reset</button></div>
 <div class="desk">
@@ -33,6 +62,8 @@ A shows the observed follower. B shows the Intelligent Driver Model (IDM) predic
 <p>Choose With actuator to include steering delay, lag and limits. In Car following, Held out uses a headway fitted on the two other recordings. Episode numbers stay in the same order for both settings.</p>
 <h3>CAN audit</h3>
 <p>Choose a single fault to see its effect on a copy of the captured bus traffic. The lab build runs each audit offline. Only the 9 s drop is planned. The original UDS event log stays unchanged.</p>
+<h3>Road test</h3>
+<p>Select one test recording or pool samples from both. RMSE measures typical error and peak is the largest absolute error. A signal must meet both project limits within each recording. The horizon chart compares errors at individual times after initialization. For example, 3 s uses only the sample at 3 s from each window.</p>
 <h3>Playback</h3>
 Click a plot or drag the slider to seek. Press Space to play or pause and use the arrow keys to step by 0.1 s. Peak searches the full replay, including the section after the bend. It finds the largest absolute lateral error across both runs or the largest absolute gap error.
 <p>Lane changes use a linear tire model. The <a href="https://data.transportation.gov/d/8ect-6jqj">FHWA NGSIM US-101</a> data evaluate following behavior only. The experiments are independent.</p></dialog>

@@ -6,6 +6,7 @@ import csv
 import json
 from pathlib import Path
 
+from .a2d2 import PUBLISHED
 from .experiments import (
     LANE_COLUMNS,
     ROAD_COLUMNS,
@@ -63,6 +64,7 @@ def experiment(output=OUT):
     data = {
         "schema_version": 2,
         "columns": {"lane": LANE_COLUMNS, "following": ROAD_COLUMNS},
+        "road_test": json.loads(PUBLISHED.read_text(encoding="utf8")),
         "inspection": inspect_capture(directory / "capture"),
         **following(),
         **lane_changes(),
@@ -85,6 +87,7 @@ def render(data, output=OUT):
         "view/canvas.js",
         "view/experiments.js",
         "view/inspection.js",
+        "view/road_test.js",
         "studio.js",
     )
     bundle = "\n".join((ROOT / name).read_text(encoding="utf8") for name in scripts)

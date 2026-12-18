@@ -22,3 +22,8 @@ Thumbs.db
 htmlcov/
 # 防止旧版扁平结构副本混入
 vehicle-dynamics-toolkit/
+
+# A2D2 raw archives are external data. Only aggregate metrics belong here.
+camera_lidar-*_bus_signals.tar
+**/20190401121727/
+**/20190401145936/

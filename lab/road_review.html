@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Audi A2D2 · Open-loop replay</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 22px 4vw;
+      color: #19252b;
+      background: #fafaf7;
+      font:
+        15px/1.5 system-ui,
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    header,
+    nav,
+    .scale {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    header {
+      border-bottom: 2px solid;
+      padding-bottom: 10px;
+    }
+    h1 {
+      font-size: 22px;
+      margin: 0;
+    }
+    nav {
+      margin: 20px 0;
+      justify-content: flex-start;
+    }
+    select,
+    button {
+      font: inherit;
+      background: white;
+      border: 1px solid #b7bfbe;
+      color: inherit;
+      padding: 6px;
+    }
+    button:hover,
+    select:hover {
+      background: #e8eeeb;
+    }
+    input {
+      accent-color: #19313d;
+      flex: 1;
+      min-width: 130px;
+    }
+    .scale {
+      color: #4a595d;
+      margin: 10px 0;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px 28px;
+    }
+    figure {
+      margin: 0;
+      border-top: 1px solid;
+      padding-top: 10px;
+      min-width: 0;
+    }
+    figcaption {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+    }
+    svg {
+      width: 100%;
+      display: block;
+      margin-top: 4px;
+      overflow: visible;
+      cursor: crosshair;
+    }
+    text {
+      fill: #526266;
+      font: 13px sans-serif;
+    }
+    footer {
+      margin-top: 10px;
+      padding: 10px 0;
+      border-top: 1px solid #bbc5c5;
+      color: #526266;
+      font-size: 13px;
+    }
+    #measured {
+      color: #17659b;
+    }
+    #model {
+      color: #b83c20;
+    }
+    @media (max-width: 740px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+      header {
+        gap: 0;
+      }
+      nav {
+        gap: 6px;
+      }
+      figcaption {
+        font-size: 13px;
+      }
+      h1 {
+        font-size: 18px;
+      }
+    }
+  </style>
+  <header>
+    <h1>Audi Q7 e-tron · Road test</h1>
+    <span id="run"></span>
+  </header>
+  <nav>
+    <label
+      >Window
+      <select id="window"></select
+    ></label>
+    <button id="back" aria-label="Previous window">←</button
+    ><button id="next" aria-label="Next window">→</button>
+    <label
+      >Largest error
+      <select id="jump"></select
+    ></label>
+    <span id="range"></span>
+  </nav>
+  <div class="scale">
+    <b id="measured">Measured</b><b id="model">Model</b>
+    <input id="cursor" type="range" aria-label="Time in window" min="1" step="1" /><output
+      id="at"
+    ></output>
+  </div>
+  <main></main>
+  <footer>
+    Each window starts from measured speed and yaw rate. The comparison begins one sample later. The
+    lower panels show model inputs applied over the preceding interval. The pedal map includes an
+    effective braking term even with no line pressure.<br />
+    Local review · Audi A2D2, Geyer et al. · CC BY-ND 4.0 ·
+    <a href="https://a2d2-dataset.github.io/">Data source</a>. Keep this processed file local.
+  </footer>
+  <script type="module">
+    const data = __PAYLOAD__;
+    const $ = (id) => document.getElementById(id);
+    const fields = [
+      ["Speed", "m/s", 1, 5],
+      ["Yaw rate", "rad/s", 2, 6],
+      ["Longitudinal acceleration", "m/s²", 3, 7],
+      ["Lateral acceleration", "m/s²", 4, 8],
+      ["Throttle / brake", "normalized", 9, 10],
+      ["Front steering", "rad", 11],
+    ];
+    const windows = data.times.length;
+    $("run").textContent = "A2D2 / " + data.key;
+    for (let i = 1; i <= windows; i++) $("window").add(new Option(i + " / " + windows, i));
+    $("jump").add(new Option("Select signal", ""));
+    for (const [i, field] of fields.slice(0, 4).entries()) $("jump").add(new Option(field[0], i));
+    let rows, panels;
+    function selectWindow(n, position = 1) {
+      $("window").value = n;
+      $("back").disabled = n <= 1;
+      $("next").disabled = n >= windows;
+      $("cursor").max = data.steps;
+      $("cursor").value = position;
+      const start = (n - 1) * data.steps;
+      rows = data.rows.slice(start, start + data.steps);
+      $("range").textContent = "Start at " + data.times[n - 1].toFixed(2) + " s";
+      $("jump").value = "";
+      const grid = document.querySelector("main");
+      grid.replaceChildren();
+      panels = fields.map(([title, unit, a, b], i) => {
+        const columns = b ? [a, b] : [a];
+        const values = rows.flatMap((r) => columns.map((k) => r[k]));
+        const low = Math.min(0, ...values),
+          peak = Math.max(0.001, ...values);
+        const y = (v) => 145 - (130 * (v - low)) / (peak - low);
+        const x = (t) => 60 + (400 * t) / rows.at(-1)[0];
+        const f = document.createElement("figure");
+        const lines = columns
+          .map(
+            (k, j) =>
+              '<polyline fill="none" stroke="' +
+              (i === 5 ? "#284b53" : j ? "#b83c20" : "#17659b") +
+              '" stroke-width="2" points="' +
+              rows.map((r) => x(r[0]) + "," + y(r[k])).join(" ") +
+              '"/>',
+          )
+          .join("");
+        const ticks = [0, 1, 2, 3, 4, 5]
+          .map((s) => '<text x="' + x(s) + '" y="166" text-anchor="middle">' + s + "s</text>")
+          .join("");
+        f.innerHTML =
+          "<figcaption><strong>" +
+          title +
+          " (" +
+          unit +
+          ")</strong><span></span></figcaption>" +
+          '<svg viewBox="0 0 480 174"><path d="M60 15 V145 H460 M60 ' +
+          y(0) +
+          ' H460" fill="none" stroke="#c1cbc9"/>' +
+          '<text x="0" y="20">' +
+          peak.toFixed(3) +
+          '</text><text x="0" y="145">' +
+          low.toFixed(3) +
+          "</text>" +
+          ticks +
+          lines +
+          '<line y1="12" y2="145" stroke="#19252b" stroke-dasharray="4 3"/></svg>';
+        grid.append(f);
+        const svg = f.querySelector("svg");
+        const scrub = (e) => {
+          const rect = svg.getBoundingClientRect();
+          $("cursor").value = Math.round(
+            ((((e.clientX - rect.left) * 480) / rect.width - 60) / 400) * data.steps,
+          );
+          read();
+        };
+        svg.onpointermove = scrub;
+        svg.onpointerdown = scrub;
+        return (r) => {
+          const marker = f.querySelector("line");
+          for (const side of ["x1", "x2"]) marker.setAttribute(side, x(r[0]));
+          f.querySelector("span").textContent = columns.map((k) => r[k].toFixed(3)).join(" / ");
+        };
+      });
+      read();
+    }
+    function read() {
+      const row = rows[+$("cursor").value - 1];
+      $("at").textContent = "+" + row[0].toFixed(3) + " s";
+      panels.forEach((update) => update(row));
+    }
+    function goToPeak(i) {
+      const miss = data.peaks[i];
+      selectWindow(miss.window, miss.step);
+      $("jump").value = i;
+    }
+    $("cursor").oninput = read;
+    $("jump").onchange = (e) => {
+      if (e.target.value) goToPeak(+e.target.value);
+    };
+    $("window").onchange = (e) => selectWindow(+e.target.value);
+    $("back").onclick = () => selectWindow(+$("window").value - 1);
+    $("next").onclick = () => selectWindow(+$("window").value + 1);
+    goToPeak(0);
+  </script>
+</html>

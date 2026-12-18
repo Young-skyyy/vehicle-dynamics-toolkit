@@ -99,17 +99,72 @@ async function test() {
       assert.ok((await p.innerText("#inspector")).includes(label));
     }
     await capture("audit", "#inspector");
-    for (const width of [375, 768, 1024, 1440]) {
+    const roadTest = JSON.parse(await readFile(join(__dirname, "../lab/data/road-test.json"), "utf8"));
+    const { results, limits } = roadTest;
+    const recordings = Object.keys(results)
+      .filter((key) => key !== "pooled")
+      .sort();
+    assert.equal(recordings.length, 2);
+    assert.ok(!recordings.includes(roadTest.calibration));
+    const signals = ["vx", "yaw_rate", "ax", "ay"];
+    await p.goto(url + "?mode=validation");
+    await p.waitForSelector("#recording");
+    assert.equal(await p.inputValue("#recording"), "pooled");
+    assert.ok(await p.isHidden("#save"));
+    assert.ok(await p.isHidden("#experiments"));
+    for (const key of ["pooled", ...recordings]) {
+      await p.selectOption("#recording", key);
+      const summary = results[key];
+      const checked = key === "pooled" ? recordings : [key];
+      const rows = p.locator("#road-scores tbody tr");
+      assert.equal(await rows.count(), signals.length);
+      for (const [i, signal] of signals.entries()) {
+        const cells = await rows.nth(i).locator("td").allTextContents();
+        for (const [j, field] of ["rmse", "max_abs_error"].entries()) {
+          const error = summary.metrics[signal][field].toFixed(3);
+          assert.equal(cells[j + 1], error + "≤ " + limits[signal][field]);
+        }
+        assert.deepEqual(
+          cells.slice(3),
+          checked.map((id) => (results[id].metrics[signal].passed ? "Pass" : "Fail")),
+        );
+      }
+      for (const [horizon, values] of Object.entries(summary.horizons)) {
+        const option = p.locator('[data-horizon="' + horizon + '"]');
+        await option.click();
+        assert.equal(await option.getAttribute("aria-pressed"), "true");
+        const bars = await p.locator("#road-chart .road-bar strong").allTextContents();
+        assert.deepEqual(
+          bars,
+          signals.flatMap((field) => [
+            values[field].rmse.toFixed(3),
+            values[field].persistence_rmse.toFixed(3),
+          ]),
+        );
+      }
+      if (key === "pooled") await capture("validation", "#road-test");
+    }
+    await p.goto(url + "?mode=validation&run=" + recordings[1]);
+    await p.waitForSelector("#recording option:checked", { state: "attached" });
+    assert.equal(await p.inputValue("#recording"), recordings[1]);
+    await p.click("#road");
+    assert.ok(await p.isVisible("#save"));
+    assert.ok(await p.isHidden("#road-test"));
+    const widths = [320, 375, 768, 1024, 1280, 1440];
+    for (const width of widths) {
       await p.setViewportSize({ width, height: 900 });
-      for (const mode of ["lane", "road", "bus"]) {
+      for (const mode of ["lane", "road", "bus", "validation"]) {
         await p.click("#" + mode);
         await fits();
+        assert.equal(await p.isVisible("#save"), ["lane", "road"].includes(mode));
         if (width === 375) await capture("mobile-" + mode, "main");
       }
     }
     assert.deepEqual(errors, []);
     console.log(
-      "Offline controls, 18 matrix selections, 41 episodes, 5 captures and 4 viewport widths passed.",
+      "Offline controls, 18 matrix selections, 41 episodes, 5 captures, road tests and " +
+        widths.length +
+        " viewport widths passed.",
     );
   } finally {
     await browser.close();

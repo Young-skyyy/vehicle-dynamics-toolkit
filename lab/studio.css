@@ -459,7 +459,106 @@ dialog::backdrop {
 #inspector td {
   font-size: 15px;
 }
+.road-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+.road-heading h1 {
+  margin: 0;
+  font-size: 21px;
+}
+.road-panels {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 3vw;
+}
+.road-panels section,
+.road-method {
+  min-width: 0;
+  padding-top: 16px;
+  border-top: 1px solid;
+}
+.road-method {
+  margin-top: 18px;
+  columns: 2 36ch;
+  column-gap: 3vw;
+}
+.road-method h2 {
+  column-span: all;
+}
+.road-method p {
+  margin-top: 0;
+  break-inside: avoid;
+}
+#road-test p {
+  color: #414f53;
+  line-height: 1.65;
+}
+#road-test a {
+  color: var(--b);
+}
+#road-scores table {
+  white-space: normal;
+}
+#road-scores td {
+  font-size: 15px;
+  padding-block: 14px;
+}
+#road-scores small {
+  display: block;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.road-panels .line {
+  padding-top: 0;
+}
+.road-panels .line h2 {
+  margin: 0;
+}
+#horizons {
+  width: auto;
+}
+#horizons button {
+  padding: 4px 10px;
+}
+#horizons [aria-pressed="true"] {
+  color: white;
+  background: var(--ink);
+}
+.road-signal {
+  border-bottom: 1px solid var(--line);
+  padding: 7px 0;
+  font-size: 13px;
+}
+.road-bar {
+  display: grid;
+  grid-template-columns: 66px 1fr 64px;
+  align-items: center;
+  color: var(--dim);
+}
+.road-bar i {
+  height: 7px;
+  background: var(--b);
+}
+.road-bar + .road-bar i {
+  background: #9ca9aa;
+}
+.road-bar strong {
+  text-align: right;
+  color: var(--ink);
+  font: 15px Consolas, monospace;
+}
 @media (max-width: 1250px) {
+  header {
+    gap: 2vw;
+  }
+  nav {
+    gap: 10px;
+  }
   .desk,
   .results {
     grid-template-columns: 1.55fr 1fr;
@@ -508,6 +607,10 @@ dialog::backdrop {
   }
 }
 @media (max-width: 910px) {
+  .road-panels {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
   .desk {
     grid-template-columns: 100%;
     grid-template-rows: 340px auto auto;
@@ -653,9 +756,12 @@ dialog::backdrop {
   #defaults {
     position: absolute;
     right: 0;
-    bottom: 100%;
+    top: 9px;
     font-size: 12px;
     padding: 9px 0;
+  }
+  #controls:not(.grid) {
+    padding-right: 50px;
   }
   .line {
     gap: 4px;
@@ -721,11 +827,30 @@ dialog::backdrop {
 }
 @media (max-width: 480px) {
   nav {
-    gap: 6px;
+    gap: 0;
+    justify-content: space-between;
   }
   nav button {
-    padding: 9px 3px;
+    padding: 9px 0;
     font-size: 12px;
+  }
+  #road-scores td,
+  #road-scores th {
+    font-size: 12px;
+    padding: 9px 3px;
+  }
+  #road-scores td:first-child {
+    overflow-wrap: anywhere;
+  }
+  #road-scores small {
+    font-size: 11px;
+  }
+  .road-heading label {
+    display: block;
+    margin-bottom: 3px;
+  }
+  .road-method {
+    columns: 1;
   }
   #defaults {
     font-size: 11px;
@@ -746,6 +871,10 @@ dialog::backdrop {
 }
 
 @media (max-width: 390px) {
+  #matrix:not(.stats) button {
+    padding-inline: 1px;
+    font-size: 11px;
+  }
   .transport {
     gap: 2px;
   }
