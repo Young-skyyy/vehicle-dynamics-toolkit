@@ -100,6 +100,9 @@ def test_legacy_benchmarks_cannot_claim_real_vehicle_pass():
     car = reference_vehicle()
     car.name = "Honda Civic 1.5T (2023)"
     assert validate_acceleration(car)["verdict"].startswith("UNVERIFIED")
+    for summary in (validate_acceleration(car), validate_braking(), validate_lateral(car)):
+        assert summary["error_pct"] is None
+        assert all(value is None for key, value in summary.items() if key.startswith("benchmark_"))
     assert validate_acceleration(car, 50)["benchmark_time_s"] is None
     assert validate_braking(50)["benchmark_dist_m"] is None
     assert validate_lateral(car)["verdict"].startswith("UNVERIFIED")

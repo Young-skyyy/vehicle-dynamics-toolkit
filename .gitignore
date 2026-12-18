@@ -10,7 +10,7 @@ rl_env/
 *.asc
 *.dbc
 *.png
-!dashboard.png
+!docs/lab-*.png
 !docs/showcase_overview.png
 .DS_Store
 Thumbs.db

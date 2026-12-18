@@ -1,114 +1,108 @@
-"""Run python -m lab.build from the checkout after pip install -e ."""
+"""Build the offline viewer, experiment CSVs and independently auditable capture."""
 
+import argparse
 import base64
 import csv
 import json
-import math
 from pathlib import Path
 
-from .follow import aggregate, replay, scores
-from .pursuit import ReferencePath, metrics, run, s_curve
+from .experiments import (
+    LANE_COLUMNS,
+    ROAD_COLUMNS,
+    following,
+    lane_changes,
+    viewer_data,
+)
+from .inspection import inspect_capture
 
 OUT = Path("build/lab")
+ROOT = Path(__file__).parent
 
 
-def export(name, rows):
-    with (OUT / (name + ".csv")).open("w", newline="") as f:
-        writer = csv.writer(f)
+def write_csv(path, columns, rows):
+    with path.open("w", encoding="utf8", newline="") as stream:
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(columns)
         writer.writerows(rows)
 
 
-def experiment():
-    OUT.mkdir(parents=True, exist_ok=True)
-    episodes = list(replay())
-    stats = aggregate(episodes)
-    roads = [
-        {"id": k, "collision": c, "scores": scores(a), "trace": a.round(5).tolist()}
-        for k, a, c in episodes
-    ]
-    roads.sort(key=lambda r: r["scores"]["gap"][0], reverse=True)
-    export(
-        "following",
-        [
-            [
-                "episode",
-                "s",
-                "leader_mps",
-                "measured_mps",
-                "idm_mps",
-                "gap_m",
-                "idm_gap_m",
-                "baseline_gap_m",
-            ]
-        ]
-        + [[k, *row] for k, a, _ in episodes for row in a],
-    )
-    tracks = {}
-    table = []
-    samples = [
-        [
-            "speed_mps",
-            "length_m",
-            "lookahead_m",
-            "t_s",
-            "rear_x_m",
-            "rear_y_m",
-            "error_cm",
-            "steer_deg",
-            "heading_rad",
-            "target_x_m",
-            "target_y_m",
-        ]
-    ]
-    for length in (24, 30, 42):
-        path = ReferencePath(s_curve(length=length))
-        for speed in (6, 8, 12):
-            for look in (4, 6, 8):
-                points = run(path, look, speed, (12 + length) / speed + 5)
-                values = metrics(points, length)
-                row = dict(speed_mps=speed, length_m=length, lookahead_m=look, **values)
-                table.append(row)
-                series = [
-                    [
-                        p.sample.time_s,
-                        p.sample.rear_x_m,
-                        p.rear_y_m,
-                        p.sample.lateral_error_m * 100,
-                        math.degrees(p.sample.front_steer_rad),
-                        p.heading,
-                        p.target_x,
-                        p.target_y,
-                    ]
-                    for p in points
-                ]
-                samples.extend([[speed, length, look, *v] for v in series])
-                tracks[f"{speed}-{length}-{look}"] = dict(
-                    **row, trace=[[round(x, 5) for x in v] for v in series]
-                )
-    export("samples", samples)
-    export("summary", [list(table[0])] + [list(row.values()) for row in table])
-    return {"stats": stats, "roads": roads, "tracks": tracks}
-
-
-def render(data):
-    payload = json.dumps(data, allow_nan=False, separators=(",", ":"))
-    (OUT / "report.json").write_text(payload, encoding="utf8")
-    template = Path(__file__).with_name("template.html").read_text(encoding="utf8")
-    template = template.replace(
-        "__CAR__",
-        base64.b64encode(Path(__file__).with_name("coupe.png").read_bytes()).decode(
-            "ascii"
+def write_tables(directory, data):
+    for mode, prefix in (("tracks", ""), ("constrained", "constrained_")):
+        runs = data[mode].values()
+        fields = [k for k in next(iter(runs)) if k != "trace"]
+        write_csv(
+            directory / f"{prefix}summary.csv",
+            fields,
+            ([r[k] for k in fields] for r in runs),
+        )
+        write_csv(
+            directory / f"{prefix}samples.csv",
+            ("speed_mps", "length_m", "lookahead_m", *LANE_COLUMNS),
+            (
+                [r["speed_mps"], r["length_m"], r["lookahead_m"], *row]
+                for r in runs
+                for row in r["trace"]
+            ),
+        )
+    write_csv(
+        directory / "following.csv",
+        ("episode", *ROAD_COLUMNS, "fitted_mps", "fitted_gap_m", "session"),
+        (
+            [r["id"], *row, *fit, r["session"]]
+            for r in data["roads"]
+            for row, fit in zip(r["trace"], r["fitted"], strict=True)
         ),
     )
-    for asset in ("studio.css", "studio.js"):
-        template = template.replace(
-            "__" + asset + "__",
-            Path(__file__).with_name(asset).read_text(encoding="utf8"),
-        )
-    (OUT / "index.html").write_text(
-        template.replace("__DATA__", payload), encoding="utf8"
+    folds = data["validation"]["folds"]
+    write_csv(directory / "folds.csv", folds[0].keys(), (r.values() for r in folds))
+
+
+def experiment(output=OUT):
+    directory = Path(output)
+    directory.mkdir(parents=True, exist_ok=True)
+    data = {
+        "schema_version": 2,
+        "columns": {"lane": LANE_COLUMNS, "following": ROAD_COLUMNS},
+        "inspection": inspect_capture(directory / "capture"),
+        **following(),
+        **lane_changes(),
+    }
+    write_tables(directory, data)
+    return viewer_data(data)
+
+
+def render(data, output=OUT):
+    directory = Path(output)
+    directory.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(data, allow_nan=False, separators=(",", ":"))
+    (directory / "report.json").write_text(payload, encoding="utf8")
+    template = (ROOT / "template.html").read_text(encoding="utf8")
+    template = template.replace(
+        "__CAR__", base64.b64encode((ROOT / "coupe.png").read_bytes()).decode("ascii")
     )
+    # Inline separate source files in one module so file:// works without a server.
+    scripts = (
+        "view/canvas.js",
+        "view/experiments.js",
+        "view/inspection.js",
+        "studio.js",
+    )
+    bundle = "\n".join((ROOT / name).read_text(encoding="utf8") for name in scripts)
+    template = template.replace("__studio.js__", bundle).replace(
+        "__studio.css__", (ROOT / "studio.css").read_text(encoding="utf8")
+    )
+    (directory / "index.html").write_text(
+        template.replace("__DATA__", payload.replace("<", r"\u003c")), encoding="utf8"
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=OUT)
+    args = parser.parse_args()
+    render(experiment(args.output), args.output)
+    print((args.output / "index.html").resolve())
 
 
 if __name__ == "__main__":
-    render(experiment())
+    main()

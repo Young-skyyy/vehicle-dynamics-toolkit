@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Compare ideal and constrained steering in 27 paired closed-loop runs. Score fitted IDM headway on unseen US-101 recordings.
+- Audit captured EngineData against physical samples. Exercise four corruptions and the original capture in the offline viewer.
+- Split tracking, following, integration and observation checks into package modules. Retain the original following imports.
+- Update the lab report to schema 2. Add actuator traces, headway folds, capture evidence and Chrome interaction tests.
+- Use the checked CAN/UDS scenario for `python -m vehicle_dynamics_toolkit` and both console entry points.
+- Remove the legacy dashboard, unused plotting helpers and SciPy dependency. Require Python 3.10 or newer.
+- Remove unmatched scalar benchmarks. Legacy validation functions return empty benchmark and percentage error fields.
+
 - Fix platform-specific FMU unloading type checks; CI checks Linux and Windows targets.
 
 ## 2026-10-04 — Reproducible physical CAN/UDS showcase

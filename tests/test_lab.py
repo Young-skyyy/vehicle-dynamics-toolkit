@@ -1,3 +1,4 @@
+import csv
 import math
 
 import numpy as np
@@ -55,3 +56,32 @@ def test_export(tmp_path, monkeypatch):
             case["lookahead_m"],
             atol=0.00002,
         )
+
+    assert data["schema_version"] == 2
+    assert data["tracks"].keys() == data["constrained"].keys()
+    for key, limited in data["constrained"].items():
+        assert len(limited["trace"]) == len(data["tracks"][key]["trace"])
+        assert all(len(row) == len(data["columns"]["lane"]) for row in limited["trace"])
+    assert data["validation"]["pooled"]["n"] == len(data["roads"])
+    assert all(len(r["fitted"]) == len(r["trace"]) for r in data["roads"])
+    assert data["inspection"]["audit"]["passed"]
+    for name, case in data["inspection"]["cases"].items():
+        assert case["audit"]["passed"] == (name == "original")
+    assert (tmp_path / "build/lab/capture/can.asc").is_file()
+    assert "__CAR__" not in html
+    folder = tmp_path / "build/lab"
+    with (folder / "following.csv").open(encoding="utf8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 41 * 101
+    for index, road in enumerate(data["roads"]):
+        sample = rows[index * 101 + 100]
+        assert sample["episode"] == road["id"]
+        assert int(sample["session"]) == road["session"]
+        assert float(sample["fitted_gap_m"]) == pytest.approx(
+            road["fitted"][-1][1], abs=0.0000051
+        )
+    with (folder / "folds.csv").open(encoding="utf8", newline="") as f:
+        assert [int(row["test_n"]) for row in csv.DictReader(f)] == [26, 3, 12]
+    with (folder / "constrained_samples.csv").open(encoding="utf8", newline="") as f:
+        assert any(row["steer_deg"] != row["command_deg"] for row in csv.DictReader(f))
+    assert "IDM headway" in html and "CAN audit" in html

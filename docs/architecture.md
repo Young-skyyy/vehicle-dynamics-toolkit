@@ -1,5 +1,16 @@
 # Module boundaries and simulation contract
 
+## Experiment boundaries
+
+| Layer | Responsibility |
+|---|---|
+| `tracking.py` | Project the rear axle onto a path, choose a Pure Pursuit target and apply steering limits. |
+| `following.py` and `kinematics.py` | Generate IDM commands and integrate longitudinal motion, including stops within a step. `vehicle.py` preserves the original following imports. |
+| `observations.py` | Check the independent EngineData wire layout, timing and physical values from received frames. |
+| `lab/pursuit.py` and `lab/follow.py` | Define paired steering trials and recording-level holdouts. The reusable controllers have no dependency on the datasets. |
+| `lab/experiments.py` and `lab/inspection.py` | Run the trials, compute scores and inject faults into copies of a saved capture. |
+| `lab/build.py` and `lab/view/` | Write full-precision tables and embed the rounded traces in a self-contained viewer. Browser playback never feeds back into scoring. |
+
 ## State and units
 
 `DynamicsModel` is the deterministic vehicle plant: `DynamicsState` uses seconds,

@@ -1,12 +1,12 @@
-# -*- coding: utf-8 -*-
-"""
-车辆基本参数 + 行驶阻力 + 加速/制动/跟车
-包含物理常量（原 _constants.py 已合并）
-"""
+"""Vehicle properties, resistive forces, powertrain and straight-line dynamics."""
 
 from __future__ import annotations
 
 import math
+
+# Preserve the public vehicle module imports used by older callers.
+from .following import acc_simulation, car_following_simulation, idm_acceleration  # noqa: F401
+from .kinematics import KMH_TO_MS, MS_TO_KMH, _advance_speed, _validate_time_grid
 
 # ═══════════════════════════════════════════════════
 # 物理常量
@@ -17,10 +17,6 @@ G = 9.8
 
 # 海平面标准空气密度 (kg/m³)
 RHO_AIR = 1.225
-
-# km/h ↔ m/s 转换系数
-KMH_TO_MS = 1.0 / 3.6
-MS_TO_KMH = 3.6
 
 # 默认滚动阻力系数（常量模型）
 DEFAULT_ROLLING_COEFF = 0.015
@@ -220,7 +216,6 @@ _VEHICLE_CACHE: dict[str, Vehicle] = {}
 
 def _init_default_vehicles():
     """首次访问时创建三辆预置 Vehicle 实例。"""
-    global _VEHICLE_CACHE
     _VEHICLE_CACHE["car_sedan"] = Vehicle(
         "普通轿车", 1500, 100, drag_coeff=0.28,
         max_torque_nm=180, idle_rpm=800, max_rpm=6200,
@@ -348,20 +343,6 @@ def calc_acceleration(vehicle: Vehicle, speed_ms: float,
     acceleration = (wheel_force - resistance - brake_force) / vehicle.mass
     # Resistive forces cannot propel a stationary car backwards.
     return max(0.0, acceleration) if speed_ms == 0 else acceleration
-
-
-def _validate_time_grid(dt: float, duration: float) -> None:
-    if not math.isfinite(dt) or dt <= 0:
-        raise ValueError("dt must be finite and positive")
-    if not math.isfinite(duration) or duration < 0:
-        raise ValueError("duration must be finite and non-negative")
-
-
-def _advance_speed(speed: float, acceleration: float, dt: float) -> tuple[float, float]:
-    """Ballistic update, resolving a stop inside the interval (no reverse motion)."""
-    moving_time = min(dt, -speed / acceleration) if acceleration < 0 else dt
-    distance = speed * moving_time + 0.5 * acceleration * moving_time ** 2
-    return max(0.0, speed + acceleration * dt), max(0.0, distance)
 
 
 def simulate_acceleration(vehicle: Vehicle, target_speed_kmh: float = 100,
@@ -499,156 +480,3 @@ def calc_braking_table() -> list[dict]:
             "total_dist_m": round(td, 1),
         })
     return results
-
-
-def idm_acceleration(v_ego: float, v_leader: float, gap: float,
-                     v0: float | None = None,
-                     T: float = 1.5, s0: float = 2.0,
-                     a: float = 1.4, b: float = 2.0,
-                     delta: int = 4) -> float:
-    """IDM (Intelligent Driver Model) 跟车加速度。
-
-    a_idm = a * [1 - (v/v0)^δ - (s*(v, Δv) / s)²]
-
-    其中 s*(v, Δv) = s0 + v·T + v·Δv / (2·√(a·b))
-
-    Args:
-        v_ego:    自车速度 (m/s)
-        v_leader: 前车速度 (m/s)
-        gap:      实际间距 (m)
-        v0:       期望速度 (m/s)，默认 30 m/s（自由巡航目标，与前车速度独立）
-        T:        安全时距 (s)
-        s0:       最小停车间距 (m)
-        a:        最大加速度 (m/s²)
-        b:        舒适减速度 (m/s²，正值)
-        delta:    加速度指数
-
-    Returns:
-        float: 加速度 (m/s²)，正值加速、负值减速
-    """
-    if v0 is None:
-        v0 = 30.0  # desired free-road speed, independent of the leading car
-
-    if not all(math.isfinite(x) for x in (v_ego, v_leader, gap, v0, T, s0, a, b)):
-        raise ValueError("IDM inputs must be finite")
-    if min(v_ego, v_leader, v0, T, s0) < 0 or a <= 0 or b <= 0 or delta <= 0:
-        raise ValueError("invalid IDM speed or model parameters")
-
-    if v_ego <= 0 and v0 <= 0:
-        return 0.0
-
-    if v0 == 0:
-        return -b  # explicit stop request, not a near-zero denominator
-    dv = v_ego - v_leader      # 速度差，正值 = 自车更快（接近前车）
-
-    # 期望安全间距
-    s_star = s0 + max(0, v_ego * T + v_ego * dv / (2 * math.sqrt(a * b)))
-
-    # 自由加速项
-    free_road = 1.0 - (v_ego / v0) ** delta
-
-    # 交互制动项
-    interaction = (s_star / max(gap, 0.1)) ** 2
-
-    return a * (free_road - interaction)
-
-
-def _following_history(lead_profile: list[tuple[float, float]],
-                       follower_kmh: float, gap_m: float, dt: float,
-                       desired_kmh: float, max_deceleration: float) -> dict:
-    """IDM controller + bounded longitudinal actuator; all samples are at t_i.
-
-    Commands apply over [t_i, t_i+1]. Negative gaps are retained as collision
-    evidence; the model never teleports a car to maintain a positive gap.
-    """
-    if len(lead_profile) < 2 or lead_profile[0][0] != 0:
-        raise ValueError("lead_profile needs at least two points starting at t=0")
-    if any(not math.isfinite(t) or not math.isfinite(v) or v < 0
-           for t, v in lead_profile):
-        raise ValueError("profile times and speeds must be finite; speeds >= 0")
-    if any(b[0] <= a[0] for a, b in zip(lead_profile, lead_profile[1:])):
-        raise ValueError("profile times must be strictly increasing")
-    duration = lead_profile[-1][0]
-    _validate_time_grid(dt, duration)
-    if (not all(math.isfinite(x) for x in
-                (follower_kmh, gap_m, desired_kmh, max_deceleration))
-            or min(follower_kmh, desired_kmh, gap_m) < 0 or max_deceleration <= 0):
-        raise ValueError("invalid following scenario parameters")
-    steps = max(1, math.ceil(duration / dt - 1e-12))
-    times = [i * dt for i in range(steps)] + [duration]
-    lead_speeds = []
-    segment = 0
-    for t in times:
-        while segment < len(lead_profile) - 2 and t > lead_profile[segment + 1][0]:
-            segment += 1
-        t0, v0 = lead_profile[segment]
-        t1, v1 = lead_profile[segment + 1]
-        lead_speeds.append((v0 + (v1 - v0) * (t - t0) / (t1 - t0)) * KMH_TO_MS)
-    result: dict = {key: [] for key in
-                    ("time", "gap_m", "follower_kmh", "leader_kmh", "acc_ms2")}
-    result["collision_s"] = None
-    speed = follower_kmh * KMH_TO_MS
-    gap = gap_m
-    for i, t in enumerate(times):
-        command = idm_acceleration(speed, lead_speeds[i], gap,
-                                   v0=desired_kmh * KMH_TO_MS)
-        command = max(-max_deceleration, min(1.4, command))
-        if speed == 0:
-            command = max(0.0, command)
-        result["time"].append(t)
-        result["gap_m"].append(gap)
-        result["follower_kmh"].append(speed * MS_TO_KMH)
-        result["leader_kmh"].append(lead_speeds[i] * MS_TO_KMH)
-        result["acc_ms2"].append(command)
-        if gap <= 0 and result["collision_s"] is None:
-            result["collision_s"] = t
-        if i + 1 < len(times):
-            h = times[i + 1] - t
-            speed, distance = _advance_speed(speed, command, h)
-            gap += 0.5 * (lead_speeds[i] + lead_speeds[i + 1]) * h - distance
-    return result
-
-
-def car_following_simulation(lead_speed_kmh: float = 60,
-                             follower_speed_kmh: float = 70,
-                             initial_gap_m: float = 30,
-                             duration_s: float = 30,
-                             dt: float = 0.1,
-                             desired_speed_kmh: float = 80,
-                             max_deceleration: float = 8.0) -> dict:
-    """Constant-speed lead car; desired cruise speed is independent of it.
-
-    max_deceleration is a simplified actuator limit (m/s²), not IDM's
-    comfortable-deceleration parameter b. Collision is not guaranteed absent.
-    """
-    _validate_time_grid(dt, duration_s)
-    # A tiny positive profile horizon also allows an initial-state-only request.
-    result = _following_history([(0, lead_speed_kmh),
-                                 (duration_s if duration_s > 0 else dt, lead_speed_kmh)],
-                                follower_speed_kmh, initial_gap_m, dt,
-                                desired_speed_kmh, max_deceleration)
-    if duration_s == 0:
-        for key in ("time", "gap_m", "follower_kmh", "leader_kmh", "acc_ms2"):
-            result[key] = result[key][:1]
-        result["collision_s"] = 0.0 if initial_gap_m == 0 else None
-    result["leader_kmh"] = lead_speed_kmh
-    result["status"] = ["安全" if gap > 15 else "警告" if gap > 5 else "危险！"
-                        for gap in result["gap_m"]]
-    return result
-
-
-def acc_simulation(lead_profile: list[tuple[float, float]] | None = None,
-                   follower_v0_kmh: float = 50,
-                   initial_gap_m: float = 40,
-                   dt: float = 0.1,
-                   desired_speed_kmh: float = 80,
-                   max_deceleration: float = 8.0) -> dict:
-    """ACC with a separate cruise setpoint and bounded acceleration.
-
-    lead_profile contains (time_s, speed_kmh). The first sample is the true
-    initial state; the stopped leader never becomes a zero cruise setpoint.
-    """
-    if lead_profile is None:
-        lead_profile = [(0, 0), (5, 40), (10, 80), (20, 80), (30, 40), (35, 0)]
-    return _following_history(lead_profile, follower_v0_kmh, initial_gap_m,
-                              dt, desired_speed_kmh, max_deceleration)

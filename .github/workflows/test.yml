@@ -158,7 +158,8 @@ jobs:
       - name: Run the installed end-to-end showcase
         run: |
           cd "$(mktemp -d)"
-          python -m vehicle_dynamics_toolkit.showcase --with-fmu --compiler c++ --output "$GITHUB_WORKSPACE/build/showcase"
+          python -m vehicle_dynamics_toolkit --with-fmu --compiler c++ --output "$GITHUB_WORKSPACE/build/showcase"
+          python -m vehicle_dynamics_toolkit.observations "$GITHUB_WORKSPACE/build/showcase"
 
       - uses: actions/upload-artifact@v4
         if: always()

@@ -91,8 +91,7 @@ CAN 延时期间物理 ECU 在下次观察或推进时持有上一控制追赶�
 
 ## 实车数据与来源
 
-原 Camry/Civic/Tiguan 的数值缺少具体配置、可靠链接与测试条件，保留为历史兼容数据，
-统一标记 UNVERIFIED，不再计算所谓实车通过率，也不再把多车型制动均值作为实车基准。
+The former Camry, Civic and Tiguan comparisons lacked matching trim, source and test conditions. The scalar summaries now leave benchmarks and percentage errors empty. Only aligned measurements can support an accuracy claim.
 
 `validation.PUBLISHED_SPECIFICATIONS` 记录 [大众官方技术规格](https://www.volkswagen-newsroom.com/en/the-new-tiguan-allspace-test-drives-7543/technical-data-7556)
 中的 2021 Tiguan Allspace 1.5 TSI 110 kW 六挡手动版本、发布日期和核验日期。

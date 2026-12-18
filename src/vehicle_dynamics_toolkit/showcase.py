@@ -21,11 +21,12 @@ from .can_demo import CAN_MESSAGES, generate_dbc, generate_frame, parse_can_fram
 from .ecu import DynamicsECU
 from .fmu import build_fmu
 from .fmu_driver import FMUPlant
+from .observations import DROP_SLOT, PERIOD_S, SHOWCASE_SAMPLES, audit_engine_data
 from .simulation import DriverInput, DynamicsModel, DynamicsState
 from .uds_can import CANDiagnosticTester, VirtualECUNode
 
-DT = .01
-SAMPLES = 2000
+DT = PERIOD_S
+SAMPLES = SHOWCASE_SAMPLES
 STATE_FIELDS = list(asdict(DynamicsState()))
 
 
@@ -90,7 +91,6 @@ def run_showcase(output: str | Path, *, with_fmu: bool = False,
     failures: list[dict] = []
     failed_checks = 0
     maxima = {field: 0. for field in STATE_FIELDS}
-    can_errors = {"speed_kmh": 0., "rpm": 0.}
     uds_errors = {"speed_kmh": 0., "rpm": 0.}
     received: list[CANFrame] = []
     last_can_time: float | None = None
@@ -105,7 +105,7 @@ def run_showcase(output: str | Path, *, with_fmu: bool = False,
                 failures.append({"check": name, "t": ecu.clock.now, **details})
 
     def transport_filter(frame: CANFrame) -> CANFrame | None:
-        if frame.can_id == engine_id and abs(frame.timestamp_s - 9) < 1e-8:
+        if frame.can_id == engine_id and abs(frame.timestamp_s - DROP_SLOT * DT) < 1e-8:
             events.append({"t": frame.timestamp_s, "event": "periodic_frame_dropped", "can_id": frame.can_id})
             return None
         return frame if frame_filter is None else frame_filter(frame)
@@ -166,14 +166,9 @@ def run_showcase(output: str | Path, *, with_fmu: bool = False,
                     events.append({"t": frame.timestamp_s, "event": "can_gap_detected",
                                    "gap_s": frame.timestamp_s - last_can_time})
                 last_can_time = frame.timestamp_s
-                observed_can = parse_can_frame(list(frame.data), CAN_MESSAGES["EngineData"])
-                for label, signal, target, quantum in (
-                    ("speed_kmh", "车速", state["vx"] * 3.6, .01),
-                    ("rpm", "发动机转速", state["engine_rpm"], .25),
-                ):
-                    error = abs(observed_can[signal] - target)
-                    can_errors[label] = max(can_errors[label], error)
-                    check(error <= quantum + 1e-9, "can_observation", field=label, error=error)
+                # Keep bad DLC visible in the capture for the independent trace audit.
+                if len(frame.data) == 8:
+                    observed_can = parse_can_frame(list(frame.data), CAN_MESSAGES["EngineData"])
 
             uds_speed: float | str = ""
             uds_rpm: float | str = ""
@@ -212,6 +207,10 @@ def run_showcase(output: str | Path, *, with_fmu: bool = False,
                    "fmu_vx_m_s": native_state["vx"] if native_state is not None else ""}
             rows.append(row)
 
+    capture = bus.history()
+    audit = audit_engine_data(rows, capture, expected_drop_slots=[DROP_SLOT])
+    failed_checks += sum(audit["failure_counts"].values())
+    failures.extend(audit["first_failures"][:20 - len(failures)])
     check(len(received) == SAMPLES - 1, "can_received_count", actual=len(received), expected=SAMPLES - 1)
     check(gaps == 1, "can_gap_count", actual=gaps, expected=1)
     check(rows[-1]["vx"] == 0, "vehicle_stopped", actual=rows[-1]["vx"])
@@ -221,7 +220,10 @@ def run_showcase(output: str | Path, *, with_fmu: bool = False,
         writer.writerows(rows)
     asc = ["date Thu Jan 01 00:00:00 1970", "base hex  timestamps absolute", "internal events logged",
            "// Deterministic simulation; channel 1 includes periodic and diagnostic CAN traffic.", "Begin Triggerblock"]
-    for frame in bus.history():
+    for frame in capture:
+        if frame.is_error_frame:
+            asc.append(f"// error-frame {frame.timestamp_s:.6f} {frame.can_id:03X} {json.dumps(frame.error_code)}")
+            continue
         payload = " ".join(f"{value:02X}" for value in frame.data)
         asc.append(f"{frame.timestamp_s:11.6f} 1 {frame.can_id:03X} Rx d {len(frame.data)} {payload}")
     asc.append("End Triggerblock")
@@ -235,7 +237,8 @@ def run_showcase(output: str | Path, *, with_fmu: bool = False,
               "received_periodic_frames": len(received), "detected_can_gaps": gaps,
               "peak_speed_kmh": max(r["vx"] for r in rows) * 3.6,
               "final_speed_kmh": rows[-1]["vx"] * 3.6,
-              "max_physical_abs_error": maxima, "max_can_abs_error": can_errors,
+              "max_physical_abs_error": maxima, "max_can_abs_error": audit["max_abs_error"],
+              "can_trace": audit,
               "max_uds_abs_error": uds_errors, "failed_checks": failed_checks, "first_failures": failures}
     if plot:
         _plot(rows, directory / "overview.png")

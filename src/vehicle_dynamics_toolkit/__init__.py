@@ -1,16 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Vehicle Dynamics Engineering Toolkit
-=====================================
-Python library for vehicle dynamics simulation, analysis and visualization.
-
-Modules:
-    vehicle      — Vehicle physics, powertrain, longitudinal dynamics
-    lateral      — Bicycle model, understeer gradient, Pacejka tire
-    can_demo     — CAN bus multi-ECU simulation, DBC export
-    uds          — UDS (ISO 14229) diagnostic protocol stack
-    can_bus_load — CAN bus load rate simulation
-"""
+"""Vehicle plant, control experiments, transport and diagnostic interfaces."""
 
 # ── Vehicle ──
 from .vehicle import (

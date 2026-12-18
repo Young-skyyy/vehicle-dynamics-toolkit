@@ -6,6 +6,7 @@ on:
     paths:
       - "lab/**"
       - "src/**"
+      - "tests/lab_browser.cjs"
       - "tests/test_lab.py"
       - "pyproject.toml"
       - ".github/workflows/lab-pages.yml"
@@ -27,8 +28,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -e ".[test]"
-      - run: python -m pytest tests/test_lab.py -q
+      - run: python -m pytest tests -q
       - run: python -m lab.build
+      - name: Exercise the offline lab in Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/lab-tests" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          NODE_PATH="$RUNNER_TEMP/lab-tests/node_modules" node tests/lab_browser.cjs
       - name: Stage only the self-contained viewer
         run: mkdir site && cp build/lab/index.html site/
       - uses: actions/upload-pages-artifact@v4
