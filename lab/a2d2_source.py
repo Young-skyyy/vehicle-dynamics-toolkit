@@ -92,7 +92,7 @@ def _signal(raw: bytes, name: str, unit: str | None) -> np.ndarray:
 
 
 def load_recording(
-    directory: Path, key: str, *, download: bool = False
+    directory: Path, key: str, *, download: bool = False, include_pitch: bool = False
 ) -> dict[str, np.ndarray]:
     """Return raw float64 pairs in native units, preserving each signal's own clock."""
     if key not in ARCHIVES:
@@ -116,4 +116,7 @@ def load_recording(
             raise ValueError(f"Cannot read {target}")
         with source:
             raw = source.read()
-    return {name: _signal(raw, name, unit) for name, unit in UNITS.items()}
+    units = UNITS.copy()
+    if include_pitch:
+        units["pitch_angle"] = "Unit_DegreOfArc"
+    return {name: _signal(raw, name, unit) for name, unit in units.items()}
