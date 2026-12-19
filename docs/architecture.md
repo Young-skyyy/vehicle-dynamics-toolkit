@@ -126,7 +126,8 @@ a fixed 20-second control timeline, physical ECU observations, reception-gap
 detection and UDS fault recovery. `--with-fmu --compiler c++` adds native replay.
 Evidence lives in `build/showcase`; it is simulation output, not measured telemetry.
 
-- `python -m pytest tests -q`: behavior, independent baselines and integration regressions.
+- `python -m pytest tests -q` checks behavior and offline integration using synthetic inputs for the road and tracking models.
+- `python -m pytest reproduction -q` checks the recorded experiments, exported lab and published report consistency. See [the road-test guide](road-test.md) for raw measurement replay.
 - `python -m mypy --ignore-missing-imports src/vehicle_dynamics_toolkit/`: type checks.
 - `python scripts/validate_physics.py`: independent analytical verification.
 - `python scripts/compare_py_cpp.py --check`: 12 cases, 18,600 physical samples.

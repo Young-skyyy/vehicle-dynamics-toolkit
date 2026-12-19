@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-from lab.pursuit import TIME_STEP_S, compare_steering, metrics, run, s_curve
+from lab.pursuit import TIME_STEP_S, compare_steering, run, s_curve
 from vehicle_dynamics_toolkit.tracking import (
     ReferencePath,
     SteeringActuator,
@@ -94,11 +94,22 @@ def test_matched_runs_recompute_feedback_and_obey_slew_bound():
     assert (
         np.max(np.abs(np.diff(applied))) <= limits.max_rate_rad_s * TIME_STEP_S + 1e-12
     )
-    assert metrics(ideal, 24)["bend_rmse_m"] == pytest.approx(0.18460, abs=1e-5)
-    assert metrics(limited, 24)["bend_rmse_m"] == pytest.approx(0.24966, abs=1e-5)
 
 
 def test_tracking_loss_is_explicit_in_harsher_stress_case():
     limits = SteeringLimits(0.06, 0.08, math.radians(12), math.radians(35))
     with pytest.raises(ValueError, match="outside the lookahead"):
         run(ReferencePath(s_curve(length=24)), 4, 12, 8, limits=limits)
+
+
+@pytest.mark.parametrize("look", [4, 8])
+def test_lookahead_distance_and_mirrored_path(look):
+    path = ReferencePath(s_curve())
+    p = np.array([23.0, 1.0])
+    i, q, _ = path.project(p)
+    assert math.dist(path.lookahead_target(p, i, q, look), p) == pytest.approx(look)
+    a = run(path, look)
+    b = run(ReferencePath(s_curve(-3.5)), look)
+    np.testing.assert_allclose(
+        [x.rear_y_m for x in a], [-x.rear_y_m for x in b], atol=1e-8
+    )

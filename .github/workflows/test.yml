@@ -21,12 +21,13 @@ jobs:
       - name: Install package (editable)
         run: pip install -e ".[test]"
 
-      - name: Run all tests
+      - name: Run offline regression tests
         run: python -m pytest tests/ -v
 
-      - name: Build offline vehicle lab
-        if: matrix.python-version == '3.12'
-        run: python -m lab.build
+      - name: Reproduce experiments and build the offline lab
+        env:
+          VDT_LAB_OUTPUT: build/lab
+        run: python -m pytest reproduction -q
 
       - uses: actions/upload-artifact@v4
         if: matrix.python-version == '3.12'

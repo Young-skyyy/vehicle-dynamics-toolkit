@@ -1,4 +1,4 @@
-"""Offline fixtures exercise the A2D2 replay and the published aggregate contract."""
+"""Offline fixtures exercise the A2D2 replay."""
 
 import json
 from dataclasses import replace
@@ -7,11 +7,10 @@ import numpy as np
 import pytest
 
 from lab import a2d2
-from lab.a2d2_source import ARCHIVES, UNITS
+from lab.a2d2_source import UNITS
 from lab.road_test import (
     CALIBRATION,
     FIELDS,
-    LIMITS,
     STEPS,
     TEST_RUNS,
     Drive,
@@ -153,25 +152,3 @@ def test_end_to_end_uses_calibration_once_before_opening_test_drives(
     assert not (tmp_path / CALIBRATION).exists()
     with pytest.raises(ValueError, match="Changed"):
         a2d2.verify(summary, {**summary, "passed": True})
-
-
-def test_published_evidence_is_a_weighted_holdout_and_excludes_traces():
-    data = json.loads(a2d2.PUBLISHED.read_text())
-    assert data["archive_sha256"] == ARCHIVES
-    assert data["limits"] == LIMITS
-    assert data["calibration"] == CALIBRATION and CALIBRATION not in TEST_RUNS
-    runs = [data["results"][k] for k in TEST_RUNS]
-    pooled = data["results"]["pooled"]
-    assert [r["windows"] for r in runs] == [183, 149]
-    assert pooled["samples"] == 83000
-    assert sum(r["windows"] for r in data["by_initial_speed"].values()) == 332
-    assert not data["passed"]
-    for field in FIELDS:
-        total = sum(r["metrics"][field]["rmse"] ** 2 * r["samples"] for r in runs)
-        assert pooled["metrics"][field]["rmse"] == pytest.approx(
-            np.sqrt(total / pooled["samples"])
-        )
-    assert all(
-        name not in json.dumps(data)
-        for name in ("time_us", "pressure_bar", "steer_rad", "observed", "predicted")
-    )

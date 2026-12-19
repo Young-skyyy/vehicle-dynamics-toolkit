@@ -68,12 +68,3 @@ def test_cli_returns_failure_and_writes_report(records, tmp_path, monkeypatch):
                                      "--ref", str(ref), "--output", str(tmp_path)])
     assert parity.main() == 1
     assert not json.loads((tmp_path / "report.json").read_text())["passed"]
-
-
-def test_reference_contains_real_launch_and_both_turns(tmp_path):
-    _, ref = parity.generate_reference(tmp_path)
-    data = parity.read_records(ref)
-    assert len({row["case"] for row in data}) == 12
-    assert max(row["vx"] for row in data if row["case"].startswith("launch")) > 5
-    assert max(row["yaw_rate"] for row in data if row["case"].startswith("left")) > 0
-    assert min(row["yaw_rate"] for row in data if row["case"].startswith("right")) < 0

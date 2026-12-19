@@ -1,20 +1,13 @@
-# -*- coding: utf-8 -*-
 """Pytest unit tests for can_bus_load_demo.py — 总线负载率计算 & 丢包算法"""
 
-import sys
-import os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
-
 import pytest
-import io
-import sys
+
 from vehicle_dynamics_toolkit.can_bus_load_demo import (
     ECUS,
     frame_bits,
-    simulate,
     print_simulation_result,
+    simulate,
 )
-
 
 # ---- 辅助：构造简单 ECU 列表 ----
 
@@ -26,33 +19,9 @@ def _ecu(name, cycle_ms=10, data_bytes=8):
 
 # ---- frame_bits ----
 
-class TestFrameBits:
-    """位填充公式验证：手动计算与函数输出对比"""
-
-    def test_8_bytes(self):
-        # overhead=47, data=64, stuffing=(47+64)//10=11, total=122
-        assert frame_bits(8) == 122
-
-    def test_4_bytes(self):
-        # overhead=47, data=32, stuffing=(47+32)//10=7, total=86
-        assert frame_bits(4) == 86
-
-    def test_0_bytes(self):
-        # overhead=47, data=0, stuffing=47//10=4, total=51 (纯开销帧)
-        assert frame_bits(0) == 51
-
-    def test_monotonic(self):
-        """数据字节越多，帧越长"""
-        assert frame_bits(0) < frame_bits(4) < frame_bits(8)
-
-    def test_overhead_components(self):
-        """验证返回值为 overhead + data_bits + stuffing 三段之和"""
-        for dlen in [0, 3, 5, 8]:
-            bits = frame_bits(dlen)
-            overhead = 47
-            data_bits = dlen * 8
-            stuffing = (overhead + data_bits) // 10
-            assert bits == overhead + data_bits + stuffing
+def test_classic_can_frame_sizes():
+    # 47 overhead bits + payload + one stuffing bit per ten bits.
+    assert [frame_bits(n) for n in range(9)] == [51, 60, 69, 78, 86, 95, 104, 113, 122]
 
 
 # ---- simulate() 基础计算 ----
@@ -64,6 +33,8 @@ class TestSimulateBasic:
         """1 个 ECU (10ms, 8bytes): 100fps × 122bit = 12200bps, 4.88%"""
         ecus = [_ecu("Engine", 10, 8)]
         r = simulate(ecus, bus_speed=250000, load_pct=80)
+        assert {"ecus", "bus_speed", "total_load_pct", "overflow", "trigger_idx",
+                "drop_plan", "load_after_drop_pct"} <= r.keys()
         assert len(r["ecus"]) == 1
         s = r["ecus"][0]
         assert s["name"] == "Engine"
@@ -76,13 +47,6 @@ class TestSimulateBasic:
         ecus = [_ecu("A", 10, 8), _ecu("B", 10, 8)]
         r = simulate(ecus, bus_speed=250000, load_pct=80)
         assert r["total_load_pct"] == pytest.approx(9.76, abs=0.01)
-
-    def test_return_keys(self):
-        """返回 dict 必须包含全部 8 个字段"""
-        r = simulate([_ecu("X")], load_pct=80)
-        required = {"ecus", "bus_speed", "total_load_pct", "overflow",
-                    "trigger_idx", "drop_plan", "load_after_drop_pct"}
-        assert required.issubset(set(r.keys()))
 
     def test_empty_ecu_list(self):
         """空 ECU 列表 → 0 负载, overflow=False, trigger_idx=None"""
@@ -98,10 +62,6 @@ class TestSimulateBasic:
         """bus_speed 参数原样返回"""
         r = simulate([_ecu("X")], bus_speed=500000, load_pct=80)
         assert r["bus_speed"] == 500000
-
-    def test_ecu_has_can_id_hex(self):
-        """每个 ECU 条目含十六进制 can_id 字符串"""
-        r = simulate([_ecu("X")])
         assert r["ecus"][0]["can_id"].startswith("0x")
 
 
@@ -116,6 +76,8 @@ class TestSimulateOverflow:
         r = simulate(ecus, load_pct=70)
         assert r["overflow"] is False
         assert r["trigger_idx"] is None
+        assert r["drop_plan"] == []
+        assert r["load_after_drop_pct"] is None
 
     def test_overflow_at_threshold(self):
         """单个高负载 ECU 直接触发超载"""
@@ -155,41 +117,13 @@ class TestSimulateDropPlan:
             ("Low",    0x300, 100, 4),
         ]
 
-    def test_drop_plan_structure(self, overflow_ecus):
-        """drop_plan 每个元素含 name, dropped 字段"""
-        r = simulate(overflow_ecus, load_pct=50)
-        assert len(r["drop_plan"]) == 3
-        for item in r["drop_plan"]:
-            assert "name" in item
-            assert "dropped" in item
-            assert isinstance(item["dropped"], bool)
-
-    def test_drop_from_tail(self, overflow_ecus):
-        """末尾的 Low 先被考核丢弃，头部的 High 最后保留"""
-        r = simulate(overflow_ecus, load_pct=50)
-        names = [s["name"] for s in r["drop_plan"]]
-        assert names == ["High", "BcmFlt", "Low"]  # 原始顺序
-
-        # Low 被丢 (在尾部)
-        assert r["drop_plan"][2]["dropped"] is True
-        # BcmFlt 被丢
-        assert r["drop_plan"][1]["dropped"] is True
-        # High 保留
-        assert r["drop_plan"][0]["dropped"] is False
-
-    def test_load_after_drop(self, overflow_ecus):
-        """丢弃 BCM+Low 后只剩 High: 12200/250000 = 4.88%"""
-        r = simulate(overflow_ecus, load_pct=50)
-        # High (12200 bps) 被保留
-        assert r["load_after_drop_pct"] == pytest.approx(4.88, abs=0.01)
-
-    def test_no_drop_when_no_overflow(self):
-        """不超载时 drop_plan 为空"""
-        r = simulate([_ecu("A", 100, 8)], load_pct=70)
-        assert r["overflow"] is False
-        assert r["drop_plan"] == []
-        assert r["load_after_drop_pct"] is None
-
+    def test_dropping_from_tail_preserves_priority_and_load(self, overflow_ecus):
+        result = simulate(overflow_ecus, load_pct=50)
+        plan = result["drop_plan"]
+        assert [item["name"] for item in plan] == ["High", "BcmFlt", "Low"]
+        assert all(isinstance(item["dropped"], bool) for item in plan)
+        assert [item["dropped"] for item in plan] == [False, True, True]
+        assert result["load_after_drop_pct"] == pytest.approx(4.88, abs=0.01)
 
 # ---- simulate() 加载全量 ECUS 不超载场景 ----
 
@@ -201,10 +135,6 @@ class TestSimulateAllECUS:
         r = simulate(ECUS, bus_speed=250000, load_pct=70)
         assert r["overflow"] is False
         assert 55 < r["total_load_pct"] < 65
-
-    def test_all_ecus_count(self):
-        """返回的 ECU 数量与输入一致"""
-        r = simulate(ECUS)
         assert len(r["ecus"]) == len(ECUS)
 
 
@@ -213,35 +143,26 @@ class TestSimulateAllECUS:
 class TestPrintSimulationResult:
     """验证打印函数不抛异常，输出包含关键信息"""
 
-    def test_print_no_overflow(self):
+    def test_print_no_overflow(self, capsys):
         """不超载场景：打印应包含 '未触发丢包'"""
         r = simulate([_ecu("X", 100, 8)], load_pct=70)
-        buf = io.StringIO()
-        sys.stdout = buf
         print_simulation_result(r)
-        sys.stdout = sys.__stdout__
-        assert "未触发丢包" in buf.getvalue()
+        assert "未触发丢包" in capsys.readouterr().out
 
-    def test_print_overflow(self):
+    def test_print_overflow(self, capsys):
         """超载场景：打印应包含 '触发丢包阈值' 和 '丢弃后负载率'"""
         ecus = [_ecu("Noisy", 0.8, 8)]  # 1250fps × 122=152500bps, 61% > 50%
         r = simulate(ecus, load_pct=50)
-        buf = io.StringIO()
-        sys.stdout = buf
         print_simulation_result(r)
-        sys.stdout = sys.__stdout__
-        output = buf.getvalue()
+        output = capsys.readouterr().out
         assert "触发丢包阈值" in output
         assert "丢弃后负载率" in output
 
-    def test_print_with_scenario_label(self):
+    def test_print_with_scenario_label(self, capsys):
         """scenario 参数应出现在输出中"""
         r = simulate([_ecu("X", 100, 8)], load_pct=70)
-        buf = io.StringIO()
-        sys.stdout = buf
         print_simulation_result(r, scenario="故障注入")
-        sys.stdout = sys.__stdout__
-        assert "故障注入" in buf.getvalue()
+        assert "故障注入" in capsys.readouterr().out
 
 
 # ---- 不同波特率场景 ----

@@ -1,44 +1,44 @@
-# -*- coding: utf-8 -*-
 """Pytest unit tests for vehicle dynamics module"""
 
-import sys
-import os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+import itertools
+import math
 
 import pytest
-import math
-from vehicle_dynamics_toolkit.vehicle import G, RHO_AIR, KMH_TO_MS
+
+from vehicle_dynamics_toolkit.lateral_dynamics import (
+    analyze_lateral,
+    calc_characteristic_speed,
+    calc_cornering_forces,
+    calc_critical_speed,
+    calc_pacejka_cornering_forces,
+    calc_pacejka_lateral_force,
+    calc_slip_angles,
+    calc_steady_cornering_table,
+    calc_steady_state_cornering,
+    calc_step_steer_response,
+    calc_understeer_gradient,
+    simulate_step_steer,
+)
 from vehicle_dynamics_toolkit.vehicle import (
+    KMH_TO_MS,
+    RHO_AIR,
+    G,
     Vehicle,
-    calc_resistance,
-    calc_braking_distance,
+    acc_simulation,
     calc_acceleration,
-    calc_grade_power,
-    calc_power_to_weight,
     calc_aero_drag_power,
-    rolling_coeff_dynamic,
-    simulate_acceleration,
-    calc_power_breakdown,
+    calc_braking_distance,
     calc_braking_table,
+    calc_grade_power,
+    calc_power_breakdown,
+    calc_power_to_weight,
+    calc_resistance,
     calc_wheel_force,
+    car_following_simulation,
     get_engine_torque,
     idm_acceleration,
-    car_following_simulation,
-    acc_simulation,
-)
-from vehicle_dynamics_toolkit.lateral_dynamics import (
-    calc_slip_angles,
-    calc_cornering_forces,
-    calc_pacejka_lateral_force,
-    calc_pacejka_cornering_forces,
-    calc_understeer_gradient,
-    calc_characteristic_speed,
-    calc_critical_speed,
-    calc_steady_state_cornering,
-    simulate_step_steer,
-    analyze_lateral,
-    calc_steady_cornering_table,
-    calc_step_steer_response,
+    rolling_coeff_dynamic,
+    simulate_acceleration,
 )
 
 # --- Fixtures ---
@@ -312,23 +312,15 @@ class TestGradePower:
 class TestPowerToWeight:
     """calc_power_to_weight — 比功率"""
 
-    def test_sedan_reasonable(self, sedan):
-        wpk, kpt = calc_power_to_weight(sedan)
-        assert 50 < wpk < 100
-        assert wpk == pytest.approx(100_000 / 1500, rel=1e-6)
-
-    def test_returns_tuple(self, sedan):
-        result = calc_power_to_weight(sedan)
-        assert len(result) == 2
+    def test_sedan_power_to_weight_units(self, sedan):
+        watts_per_kg, kw_per_tonne = calc_power_to_weight(sedan)
+        assert watts_per_kg == pytest.approx(100_000 / 1500, rel=1e-6)
+        assert watts_per_kg == pytest.approx(kw_per_tonne, rel=1e-6)
 
     def test_truck_lower_than_sedan(self, sedan, truck):
         wpk_s, _ = calc_power_to_weight(sedan)
         wpk_t, _ = calc_power_to_weight(truck)
         assert wpk_t < wpk_s
-
-    def test_kw_per_ton_equals_w_per_kg(self, sedan):
-        wpk, kpt = calc_power_to_weight(sedan)
-        assert wpk == pytest.approx(kpt, rel=1e-6)
 
 
 class TestAeroDragPower:
@@ -377,24 +369,12 @@ def lat_oversteer():
                    final_drive=4.06, wheel_radius_m=0.32)
 
 
-class TestVehicleLateralParams:
-    """Vehicle 横向参数默认值"""
-
-    def test_wheelbase_default(self, sedan):
-        assert sedan.wheelbase > 0
-
-    def test_cg_split_default(self, sedan):
-        assert sedan.cg_to_front > 0
-        assert sedan.cg_to_rear > 0
-        assert sedan.wheelbase == pytest.approx(sedan.cg_to_front + sedan.cg_to_rear, rel=1e-6)
-
-    def test_yaw_inertia_default(self, sedan):
-        expected = sedan.mass * sedan.cg_to_front * sedan.cg_to_rear
-        assert sedan.yaw_inertia == pytest.approx(expected, rel=1e-6)
-
-    def test_cornering_stiffness_default(self, sedan):
-        assert sedan.cornering_stiffness_f > 0
-        assert sedan.cornering_stiffness_r > 0
+def test_default_lateral_geometry_and_inertia(sedan):
+    assert sedan.cg_to_front > 0 and sedan.cg_to_rear > 0
+    assert sedan.wheelbase == pytest.approx(sedan.cg_to_front + sedan.cg_to_rear, rel=1e-6)
+    expected = sedan.mass * sedan.cg_to_front * sedan.cg_to_rear
+    assert sedan.yaw_inertia == pytest.approx(expected, rel=1e-6)
+    assert sedan.cornering_stiffness_f > 0 and sedan.cornering_stiffness_r > 0
 
 
 class TestSlipAngles:
@@ -409,6 +389,7 @@ class TestSlipAngles:
         """转向时，初始侧偏角为负（轮胎运动方向落后于指向）"""
         af, ar = calc_slip_angles(lat_sedan, vx_ms=20, vy_ms=0, yaw_rate=0, steer_angle_rad=0.05)
         assert af < 0
+        assert ar == 0
 
     def test_positive_yaw_gives_front_less_negative(self, lat_sedan):
         """正横摆让前轮侧偏角负得更少"""
@@ -481,7 +462,7 @@ class TestSteadyStateCornering:
                           wheelbase_m=2.65, cg_to_front_m=1.2,
                           cornering_stiffness_f=96600, cornering_stiffness_r=80000,
                           max_torque_nm=180)
-        kus_rad, kus_deg = calc_understeer_gradient(neutral)
+        _, kus_deg = calc_understeer_gradient(neutral)
         # 确认 Kus ≈ 0（中性转向）
         assert abs(kus_deg) < 0.1, f"应为中性转向，实际 Kus={kus_deg:.4f} deg/g"
         r30 = calc_steady_state_cornering(neutral, 30, 3)["turn_radius_m"]
@@ -490,46 +471,25 @@ class TestSteadyStateCornering:
         assert abs(r60 - r30) / r30 < 0.10
 
 
-class TestStepSteerSimulation:
-    """simulate_step_steer"""
+def test_step_steer_history_and_steady_state(lat_sedan):
+    steady = calc_steady_state_cornering(lat_sedan, 60, 3)
+    history = simulate_step_steer(lat_sedan, 60, 3, duration_s=5)
+    assert history[0]["yaw_rate_rad"] == 0
+    for sample in history:
+        assert {"time", "vy", "yaw_rate_rad", "yaw_rate_deg", "lateral_acc_g"} <= sample.keys()
+    final = history[-1]
+    assert final["yaw_rate_deg"] == pytest.approx(steady["yaw_rate_deg_s"], rel=0.05)
+    assert final["lateral_acc_g"] == pytest.approx(steady["lateral_acc_g"], rel=0.05)
 
-    def test_returns_non_empty_history(self, lat_sedan):
-        history = simulate_step_steer(lat_sedan, 60, 3, duration_s=2)
-        assert len(history) > 0
-
-    def test_history_elements_are_dicts_with_keys(self, lat_sedan):
-        history = simulate_step_steer(lat_sedan, 60, 3, duration_s=1)
-        required_keys = {"time", "vy", "yaw_rate_rad", "yaw_rate_deg", "lateral_acc_g"}
-        for h in history:
-            assert required_keys.issubset(set(h.keys())), f"Missing keys in {h}"
-
-    def test_converges_to_steady_state(self, lat_sedan):
-        """仿真终值应收敛到稳态理论值"""
-        result = calc_steady_state_cornering(lat_sedan, 60, 3)
-        history = simulate_step_steer(lat_sedan, 60, 3, duration_s=5)
-        final = history[-1]
-        # 应在 5% 内收敛
-        assert final["yaw_rate_deg"] == pytest.approx(result["yaw_rate_deg_s"], rel=0.05)
-        assert final["lateral_acc_g"] == pytest.approx(result["lateral_acc_g"], rel=0.05)
-
-    def test_yaw_rate_starts_at_zero(self, lat_sedan):
-        history = simulate_step_steer(lat_sedan, 60, 3, duration_s=1)
-        assert history[0]["yaw_rate_rad"] == 0
-
-
-# ---- 高层封装函数冒烟测试 ----
 
 class TestPowerBreakdown:
     """calc_power_breakdown — 返回结构化 dict"""
 
-    def test_returns_required_keys(self, sedan):
+    def test_power_breakdown_and_utilization(self, sedan):
         data = calc_power_breakdown(sedan, speed_kmh=100, grade_percent=5)
         for key in ["engine_max_power_w", "rolling_power_const_w", "rolling_power_dyn_w",
                      "aero_power_w", "grade_power_w", "power_utilization_pct"]:
             assert key in data
-
-    def test_power_utilization_in_range(self, sedan):
-        data = calc_power_breakdown(sedan, speed_kmh=100, grade_percent=5)
         assert 0 < data["power_utilization_pct"] < 100
 
     def test_dynamic_rr_different_from_constant(self, sedan):
@@ -537,22 +497,12 @@ class TestPowerBreakdown:
         assert data["rolling_power_dyn_w"] != pytest.approx(data["rolling_power_const_w"], abs=1)
 
 
-class TestBrakingTable:
-    """calc_braking_table — 返回 list[dict]"""
-
-    def test_returns_correct_length(self):
-        table = calc_braking_table()
-        assert len(table) == 6
-
-    def test_each_row_has_required_keys(self):
-        for row in calc_braking_table():
-            for key in ["speed_kmh", "reaction_dist_m", "braking_dist_m", "total_dist_m"]:
-                assert key in row
-
-    def test_higher_speed_longer_total(self):
-        table = calc_braking_table()
-        for i in range(len(table) - 1):
-            assert table[i + 1]["total_dist_m"] > table[i]["total_dist_m"]
+def test_braking_table_totals_increase_with_speed():
+    table = calc_braking_table()
+    assert len(table) == 6
+    for row in table:
+        assert {"speed_kmh", "reaction_dist_m", "braking_dist_m", "total_dist_m"} <= row.keys()
+    assert all(a["total_dist_m"] < b["total_dist_m"] for a, b in itertools.pairwise(table))
 
 
 class TestSimulateAcceleration:
@@ -568,9 +518,6 @@ class TestSimulateAcceleration:
         speeds = data["speed_kmh"]
         for i in range(len(speeds) - 1):
             assert speeds[i + 1] >= speeds[i]
-
-    def test_final_speed_reaches_target(self, sedan):
-        data = simulate_acceleration(sedan, target_speed_kmh=60)
         assert data["speed_kmh"][-1] >= 60
 
 
@@ -582,9 +529,6 @@ class TestAnalyzeLateral:
         for key in ["wheelbase_m", "kus_deg_per_g", "steer_type",
                      "characteristic_speed_kmh", "critical_speed_kmh"]:
             assert key in data
-
-    def test_sedan_is_understeer(self, lat_sedan):
-        data = analyze_lateral(lat_sedan)
         assert "不足转向" in data["steer_type"]
 
     def test_oversteer_car_is_oversteer(self, lat_oversteer):
@@ -592,30 +536,20 @@ class TestAnalyzeLateral:
         assert "过度转向" in data["steer_type"]
 
 
-class TestSteadyCorneringTable:
-    """calc_steady_cornering_table — 返回 list[dict]"""
-
-    def test_returns_non_empty(self, lat_sedan):
-        table = calc_steady_cornering_table(lat_sedan)
-        assert len(table) == 5
-
-    def test_higher_speed_larger_radius(self, lat_sedan):
-        table = calc_steady_cornering_table(lat_sedan)
-        for i in range(len(table) - 1):
-            assert table[i + 1]["turn_radius_m"] > table[i]["turn_radius_m"]
+def test_cornering_radius_increases_with_speed(lat_sedan):
+    table = calc_steady_cornering_table(lat_sedan)
+    assert len(table) == 5
+    assert all(a["turn_radius_m"] < b["turn_radius_m"] for a, b in itertools.pairwise(table))
 
 
 class TestStepSteerResponse:
     """calc_step_steer_response — 返回结构化 dict"""
 
-    def test_returns_required_keys(self, lat_sedan):
+    def test_yaw_response_converges_to_steady_state(self, lat_sedan):
         data = calc_step_steer_response(lat_sedan, vx_kmh=80, steer_deg=3)
         for key in ["history", "steady_yaw_rate", "steady_lateral_acc",
                      "final_yaw_rate", "final_lateral_acc"]:
             assert key in data
-
-    def test_final_near_steady(self, lat_sedan):
-        data = calc_step_steer_response(lat_sedan, vx_kmh=80, steer_deg=3)
         assert data["final_yaw_rate"] == pytest.approx(data["steady_yaw_rate"], rel=0.05)
 
 
@@ -672,30 +606,21 @@ class TestCarFollowingSimulation:
         """30m 初始间距 + IDM → 不应碰撞"""
         data = car_following_simulation(duration_s=20)
         assert data["collision_s"] is None, "30m 间距不应碰撞"
-
-    def test_gap_stays_positive(self):
-        data = car_following_simulation(duration_s=20)
         assert min(data["gap_m"]) > 0, "间距应始终为正"
 
 
 class TestACCSimulation:
     """acc_simulation — ACC 自适应巡航场景"""
 
-    def test_returns_required_keys(self):
+    def test_default_profile_decelerates_without_overlap(self):
         data = acc_simulation()
         for key in ["time", "gap_m", "follower_kmh", "leader_kmh", "acc_ms2"]:
             assert key in data
 
-    def test_follower_tracks_leader_profile(self):
-        """后车速度应大致跟随前车变速工况"""
-        data = acc_simulation()
         # 前车最终停车，后车应显著减速
         assert data["leader_kmh"][-1] < 2
         # 末速度应远低于初始 50km/h
         assert data["follower_kmh"][-1] < 50, f"后车末速度 {data['follower_kmh'][-1]} 应已减速"
-
-    def test_gap_never_negative(self):
-        data = acc_simulation()
         assert min(data["gap_m"]) >= 0, "间距不应为负"
 
 
@@ -761,15 +686,16 @@ class TestPacejkaLateralForce:
         assert fy_curved > fy_flat
 
 
+@pytest.fixture
+def pacejka_car():
+    return Vehicle("PacejkaCar", 1500, 100, drag_coeff=0.28,
+                   wheelbase_m=2.65, cg_to_front_m=1.2,
+                   cornering_stiffness_f=80000, cornering_stiffness_r=70000,
+                   max_torque_nm=180)
+
+
 class TestPacejkaCorneringForces:
     """calc_pacejka_cornering_forces — 整车前后轴 Pacejka 力"""
-
-    @pytest.fixture
-    def pacejka_car(self):
-        return Vehicle("PacejkaCar", 1500, 100, drag_coeff=0.28,
-                       wheelbase_m=2.65, cg_to_front_m=1.2,
-                       cornering_stiffness_f=80000, cornering_stiffness_r=70000,
-                       max_torque_nm=180)
 
     def test_zero_slip_zero_forces(self, pacejka_car):
         Fyf, Fyr = calc_pacejka_cornering_forces(pacejka_car, 0.0, 0.0)
@@ -797,24 +723,11 @@ class TestPacejkaCorneringForces:
 class TestStepSteerPacejka:
     """simulate_step_steer with tire_model="pacejka" """
 
-    @pytest.fixture
-    def pacejka_car(self):
-        return Vehicle("PacejkaCar", 1500, 100, drag_coeff=0.28,
-                       wheelbase_m=2.65, cg_to_front_m=1.2,
-                       cornering_stiffness_f=80000, cornering_stiffness_r=70000,
-                       max_torque_nm=180)
-
-    def test_pacejka_runs_without_error(self, pacejka_car):
-        """Pacejka 模型可正常仿真"""
-        history = simulate_step_steer(pacejka_car, 60, 3, duration_s=2,
-                                       tire_model="pacejka")
-        assert len(history) > 0
-        assert "yaw_rate_deg" in history[0]
-
     def test_pacejka_converges(self, pacejka_car):
         """Pacejka 模型应收敛到稳态附近"""
         history = simulate_step_steer(pacejka_car, 60, 3, duration_s=5,
                                        tire_model="pacejka")
+        assert "yaw_rate_deg" in history[0]
         final_r = history[-1]["yaw_rate_deg"]
         result = calc_steady_state_cornering(pacejka_car, 60, 3)
         # Pacejka 的稳态与线性不同，但应大致接近

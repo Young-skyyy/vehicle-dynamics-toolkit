@@ -1,27 +1,21 @@
-# -*- coding: utf-8 -*-
 """Pytest unit tests for can_demo.py"""
 
-import sys
-import os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
-
 import pytest
-import os
+
 from vehicle_dynamics_toolkit.can_demo import (
+    _SIGNAL_NAME_EN,
     CAN_MESSAGES,
     DTC_DATABASE,
-    encode_signal,
-    decode_signal,
-    build_can_frame,
-    parse_can_frame,
     VehicleECU,
-    generate_dbc,
-    simulate_dtc_check,
-    generate_frame,
     _signal_bit_positions,
-    _SIGNAL_NAME_EN,
+    build_can_frame,
+    decode_signal,
+    encode_signal,
+    generate_dbc,
+    generate_frame,
+    parse_can_frame,
+    simulate_dtc_check,
 )
-
 
 # encode_signal / decode_signal
 
@@ -99,15 +93,10 @@ class TestCANFrameBuildParse:
     def body_msg_def(self):
         return CAN_MESSAGES["BodyControl"]
 
-    def test_build_returns_8_bytes(self, engine_msg_def):
-        signal_values = [30, 2000, 85, 60, 40]
-        data = build_can_frame(engine_msg_def, signal_values)
-        assert len(data) == 8
-        assert all(0 <= b <= 255 for b in data)
-
     def test_roundtrip_engine_data(self, engine_msg_def):
         signal_values = [30, 2000, 85, 60, 40]
         data = build_can_frame(engine_msg_def, signal_values)
+        assert len(data) == 8 and all(0 <= b <= 255 for b in data)
         parsed = parse_can_frame(data, engine_msg_def)
         assert parsed["节气门位置"] == pytest.approx(30, rel=0.05)
         assert parsed["发动机转速"] == pytest.approx(2000, rel=0.05)
@@ -185,11 +174,6 @@ class TestVehicleECU:
 # generate_frame
 
 class TestGenerateFrame:
-    def test_engine_data_returns_8_bytes(self):
-        ecu = VehicleECU()
-        data = generate_frame("EngineData", CAN_MESSAGES["EngineData"], ecu, 0)
-        assert len(data) == 8
-
     def test_all_message_types_return_8_bytes(self):
         ecu = VehicleECU()
         for name in CAN_MESSAGES:
@@ -200,15 +184,10 @@ class TestGenerateFrame:
 # DTC 故障码
 
 class TestDTC:
-    def test_dtc_database_not_empty(self):
-        assert len(DTC_DATABASE) > 0
-
-    def test_all_dtcs_have_required_keys(self):
+    def test_dtc_catalog(self):
+        assert DTC_DATABASE
         for code, dtc in DTC_DATABASE.items():
-            assert "desc" in dtc
-            assert "ecu" in dtc
-            assert len(dtc["desc"]) > 0
-            assert len(dtc["ecu"]) > 0
+            assert dtc["desc"] and dtc["ecu"], code
 
     def test_simulate_dtc_check_runs(self):
         """simulate_dtc_check should return a dict with active_codes and details."""
@@ -219,124 +198,48 @@ class TestDTC:
 
 # generate_dbc
 
-class TestDBCGeneration:
-    def test_generates_file(self, tmp_path):
-        filepath = str(tmp_path / "test.dbc")
-        generate_dbc(filepath=filepath, baudrate=500000)
-        assert os.path.exists(filepath)
-
-    def test_dbc_contains_message_ids(self, tmp_path):
-        filepath = str(tmp_path / "test.dbc")
-        generate_dbc(filepath=filepath)
-        with open(filepath, "r", encoding="utf-8") as f:
-            content = f.read()
-        for name, msg_def in CAN_MESSAGES.items():
-            assert str(msg_def["id"]) in content, f"Missing ID {msg_def['id']} for {name}"
-
-    def test_dbc_contains_baudrate(self, tmp_path):
-        """波特率保留在函数参数/返回值里，但不写入 BS_（cantools 不解析 BS_ 后的数值）"""
-        filepath = str(tmp_path / "test.dbc")
-        info = generate_dbc(filepath=filepath, baudrate=500000)
-        assert info["baudrate"] == 500000
-        with open(filepath, "r", encoding="utf-8") as f:
-            content = f.read()
-        assert "BS_:" in content
-        assert "500000" not in content
-
-    def test_dbc_contains_signal_definitions(self, tmp_path):
-        filepath = str(tmp_path / "test.dbc")
-        generate_dbc(filepath=filepath)
-        with open(filepath, "r", encoding="utf-8") as f:
-            content = f.read()
-        # Check that engine speed signal exists
-        assert "SG_" in content
-        assert "GenMsgCycleTime" in content
-
-    def test_dbc_intel_byte_order(self, tmp_path):
-        """车速信号设为 Intel 字节序，DBC 应输出 @1，信号名为 ASCII"""
-        filepath = str(tmp_path / "test.dbc")
-        generate_dbc(filepath=filepath)
-        with open(filepath, "r", encoding="utf-8") as f:
-            content = f.read()
-        # VehicleSpeed(车速) 是 Intel -> DBC 输出 @1
-        assert "VehicleSpeed" in content
-        assert "车速" not in content  # 信号名必须为 ASCII
-        assert "@1" in content  # 至少有一个 Intel 信号
-
-    def test_dbc_spec_compliant(self, tmp_path):
-        """回归测试：信号名 ASCII、接收方逗号分隔、BS_ 不带数值"""
-        filepath = str(tmp_path / "test.dbc")
-        generate_dbc(filepath=filepath)
-        with open(filepath, "r", encoding="utf-8") as f:
-            content = f.read()
-        assert "BS_:" in content
-        assert "BS_: " not in content
-        for line in content.splitlines():
-            if line.startswith(" SG_"):
-                name = line.split(":", 1)[0].replace("SG_", "").strip()
-                assert name.isascii(), f"信号名必须为 ASCII: {name!r}"
-                receivers = line.rsplit('"', 1)[1].strip()
-                assert "," in receivers, f"接收方必须用逗号分隔: {line!r}"
-
-    def test_teardown_cleanup(self, tmp_path):
-        """Generated file should be valid and not empty."""
-        filepath = str(tmp_path / "test.dbc")
-        generate_dbc(filepath=filepath)
-        assert os.path.getsize(filepath) > 100  # should be a substantial file
+@pytest.fixture(scope="module")
+def dbc(tmp_path_factory):
+    path = tmp_path_factory.mktemp("dbc") / "vehicle.dbc"
+    info = generate_dbc(filepath=str(path), baudrate=500000)
+    return path, info
 
 
-# CAN_MESSAGES definition integrity
+def test_dbc_matches_message_catalog(dbc):
+    path, info = dbc
+    content = path.read_text(encoding="utf8")
+    assert info["baudrate"] == 500000
+    assert "BS_:" in content.splitlines() and "500000" not in content
+    assert "GenMsgCycleTime" in content
+    ids = {int(line.split()[1]) for line in content.splitlines() if line.startswith("BO_ ")}
+    assert ids == {msg["id"] for msg in CAN_MESSAGES.values()}
 
-class TestCANMessages:
-    def test_all_messages_have_required_fields(self):
-        required = {"id", "cycle_ms", "desc", "signals"}
-        for name, msg in CAN_MESSAGES.items():
-            for field in required:
-                assert field in msg, f"{name} missing {field}"
 
-    def test_all_signals_have_required_fields(self):
-        required = {"name", "start", "len", "scale", "offset", "unit", "byte_order"}
-        for name, msg in CAN_MESSAGES.items():
-            for sig in msg["signals"]:
-                for field in required:
-                    assert field in sig, f"{name}.{sig.get('name', '?')} missing {field}"
+def test_dbc_signal_syntax(dbc):
+    path, _ = dbc
+    signals = {}
+    for line in path.read_text(encoding="utf8").splitlines():
+        if line.startswith(" SG_"):
+            name = line.split(":", 1)[0].split()[1]
+            assert name.isascii(), line
+            assert "," in line.rsplit('"', 1)[1], line
+            signals[name] = line
+    assert "@1" in signals["VehicleSpeed"]
 
-    def test_signal_bit_positions_no_overlap(self):
-        """Signals within a message must not overlap on the actual wire bits."""
-        for name, msg in CAN_MESSAGES.items():
-            bits_used = set()
-            for sig in msg["signals"]:
-                positions = _signal_bit_positions(
-                    sig["start"], sig["len"], sig.get("byte_order", "motorola")
-                )
-                wire_bits = {(b, bit) for b, bit, _ in positions}
-                overlap = bits_used & wire_bits
-                assert not overlap, (
-                    f"Overlap in {name} signal {sig['name']}: {sorted(overlap)}"
-                )
-                bits_used |= wire_bits
 
-    def test_all_signals_fit_in_64_bits(self):
-        """Every signal bit must land in one of the 8 payload bytes."""
-        for name, msg in CAN_MESSAGES.items():
-            for sig in msg["signals"]:
-                positions = _signal_bit_positions(
-                    sig["start"], sig["len"], sig.get("byte_order", "motorola")
-                )
-                for byte_idx, bit_in_byte, _ in positions:
-                    assert 0 <= byte_idx < 8, (
-                        f"{name}.{sig['name']} bit lands in byte {byte_idx}"
-                    )
-                    assert 0 <= bit_in_byte <= 7
-
-    def test_byte_order_values_are_valid(self):
-        """byte_order 只能是 motorola 或 intel"""
-        for name, msg in CAN_MESSAGES.items():
-            for sig in msg["signals"]:
-                bo = sig["byte_order"]
-                assert bo in ("motorola", "intel"), (
-                    f"{name}.{sig['name']} invalid byte_order: {bo}"
-                )
+def test_message_schema_and_wire_layout():
+    for name, msg in CAN_MESSAGES.items():
+        assert {"id", "cycle_ms", "desc", "signals"} <= msg.keys(), name
+        used = set()
+        for sig in msg["signals"]:
+            assert {"name", "start", "len", "scale", "offset", "unit", "byte_order"} <= sig.keys(), (name, sig)
+            assert sig["byte_order"] in ("intel", "motorola"), (name, sig)
+            positions = _signal_bit_positions(sig["start"], sig["len"], sig["byte_order"])
+            bits = {(byte, bit) for byte, bit, _ in positions}
+            assert len(bits) == sig["len"], (name, sig)
+            assert all(0 <= byte < 8 and 0 <= bit < 8 for byte, bit in bits), (name, sig)
+            assert not used & bits, (name, sig, used & bits)
+            used.update(bits)
 
 
 class TestIntelByteOrder:
@@ -416,15 +319,11 @@ class TestIntelByteOrder:
 class TestCantoolsCompatibility:
     """Regression tests: our layout matches the DBC standard / cantools."""
 
-    @pytest.fixture
-    def cantools(self):
-        return pytest.importorskip("cantools")
-
-    @pytest.fixture
-    def db(self, cantools, tmp_path):
-        filepath = str(tmp_path / "simulated_ecu.dbc")
-        generate_dbc(filepath=filepath)
-        return cantools.database.load_file(filepath)
+    @pytest.fixture(scope="class")
+    @classmethod
+    def db(cls, dbc):
+        cantools = pytest.importorskip("cantools")
+        return cantools.database.load_file(str(dbc[0]))
 
     @staticmethod
     def _ascii_names(msg_def):

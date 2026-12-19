@@ -1,13 +1,12 @@
 """Offline checks for paired identification and the optional CommonRoad adapter."""
 
-import json
 from dataclasses import replace
 
 import numpy as np
 import pytest
 
 from lab.identification import bootstrap, condition, matched_intervals
-from lab.reference import REPORT, commonroad, decompose
+from lab.reference import commonroad, decompose
 from lab.road_test import STEPS, Drive, profile, q7_proxy, replay
 from vehicle_dynamics_toolkit.vehicle import G
 
@@ -79,17 +78,3 @@ def test_commonroad_open_loop_and_conditional_boundary():
     changed = replace(d, observed=obs)
     np.testing.assert_array_equal(commonroad(changed, controls), ks)
     assert commonroad(changed, controls, measured_speed=True)[0, 0, 1] != ks[0, 0, 1]
-
-
-def test_report_keeps_failed_peak_and_cross_term():
-    data = json.loads(REPORT.read_text())
-    assert data["calibration"]["bootstrap"]["draws"] == 500
-    g = data["pooled"]["all"]
-    assert g["samples"] == 83000
-    assert g["speed"]["published"]["peak"] > 3
-    residual = g["residual"]
-    assert g["speed"]["published"]["rmse"] ** 2 == pytest.approx(
-        residual["acceleration_gap"]["rmse"] ** 2
-        + residual["closure"]["rmse"] ** 2
-        + residual["twice_cross_mean"]
-    )

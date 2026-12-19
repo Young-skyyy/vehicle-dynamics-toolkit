@@ -7,7 +7,9 @@ on:
       - "lab/**"
       - "src/**"
       - "tests/lab_browser.cjs"
-      - "tests/test_lab.py"
+      - "reproduction/**"
+      - "tests/test_tracking.py"
+      - "tests/test_following.py"
       - "pyproject.toml"
       - ".github/workflows/lab-pages.yml"
   workflow_dispatch:
@@ -29,7 +31,10 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -e ".[test]"
       - run: python -m pytest tests -q
-      - run: python -m lab.build
+      - name: Reproduce experiments and build the offline lab
+        env:
+          VDT_LAB_OUTPUT: build/lab
+        run: python -m pytest reproduction -q
       - name: Exercise the offline lab in Chrome
         run: |
           npm install --prefix "$RUNNER_TEMP/lab-tests" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1

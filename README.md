@@ -81,6 +81,8 @@ python -m lab.build
 python -m pytest tests -q
 ```
 
+The default `python -m pytest -q` runs unit and offline integration checks. Run `python -m pytest reproduction -q` separately to reproduce US-101, lane-change, showcase and parity inputs, inspect exports and check the two published Audi reports for consistency. The reproduction suite builds once in a temporary directory. CI sets `VDT_LAB_OUTPUT=build/lab` to publish that same tested build. Replaying the raw Audi measurements is a separate opt-in step below.
+
 Open `build/lab/index.html` offline. The same directory holds full-precision CSVs, the three recording splits, a JSON report and the original CAN capture. The [lab guide](lab/README.md) documents the data source, scoring and file formats.
 
 ### Replay the Audi bus recordings

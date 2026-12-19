@@ -11,7 +11,8 @@ From the repository root, run these commands with Python 3.10–3.12.
 ```bash
 python -m pip install -e ".[test]"
 python -m lab.build
-python -m pytest tests/test_lab.py tests/test_tracking.py tests/test_following.py tests/test_observations.py -q
+python -m pytest tests/test_tracking.py tests/test_following.py tests/test_observations.py -q
+python -m pytest reproduction -q
 ```
 
 Open `build/lab/index.html` offline. The Python 3.12 test job also uploads the **vehicle-lab** artifact. The page embeds the traces and illustrative overhead vehicle artwork. The generated coupe image represents a generic vehicle.
