@@ -227,6 +227,11 @@ def verify(summary: object, expected: object, path: str = "summary"):
             raise ValueError(f"Changed report fields at {path}")
         for key, value in expected.items():
             verify(summary[key], value, f"{path}.{key}")
+    elif isinstance(expected, list):
+        if not isinstance(summary, list) or len(summary) != len(expected):
+            raise ValueError(f"Changed report array at {path}")
+        for index, item in enumerate(expected):
+            verify(summary[index], item, f"{path}[{index}]")
     elif isinstance(expected, float):
         if not np.isclose(summary, expected, rtol=1e-6, atol=1e-8):
             raise ValueError(f"Changed value at {path}: {summary} vs {expected}")

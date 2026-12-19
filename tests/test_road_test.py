@@ -152,3 +152,12 @@ def test_end_to_end_uses_calibration_once_before_opening_test_drives(
     assert not (tmp_path / CALIBRATION).exists()
     with pytest.raises(ValueError, match="Changed"):
         a2d2.verify(summary, {**summary, "passed": True})
+
+
+def test_report_arrays_allow_roundoff_but_preserve_shape_and_order():
+    expected = {"imu": [13.709090062661053, 15.494]}
+    a2d2.verify({"imu": [13.709090062661046, 15.494]}, expected)
+    with pytest.raises(ValueError, match=r"imu\[0\]"):
+        a2d2.verify({"imu": [15.494, 13.709090062661053]}, expected)
+    with pytest.raises(ValueError, match="imu"):
+        a2d2.verify({"imu": [13.709090062661053]}, expected)
