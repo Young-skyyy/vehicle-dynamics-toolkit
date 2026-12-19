@@ -121,33 +121,52 @@ class PedalMap:
         return np.column_stack((throttle.clip(0, 1), brake.clip(0, 1), drive.steer_rad))
 
 
-def calibrate(drive: Drive) -> PedalMap:
-    """Fit pedal and pressure conversion on one recording, never on test data."""
+LAGS = (0, 5, 10, 15, 20)
+
+
+def calibration_data(drive: Drive):
+    """Same moving samples and command history for every delay."""
     car = q7_proxy()
     speed = drive.observed[:, 0]
-    # Use identical samples for every delay. At rest, brake pressure holds the
-    # car stationary and does not identify the moving deceleration coefficient.
-    idx = np.flatnonzero((speed > 1) & (np.arange(len(speed)) >= 20))
+    idx = np.flatnonzero((speed > 1) & (np.arange(len(speed)) >= max(LAGS)))
     if len(idx) < STEPS:
         raise ValueError("Insufficient moving samples for pedal calibration")
     full = np.array([calc_wheel_force(car, float(v)) / car.mass for v in speed[idx]])
-    target = drive.observed[idx, 2] + np.array(
+    resistance = np.array(
         [calc_resistance(car, float(v)) / car.mass for v in speed[idx]]
     )
     pressure = np.maximum(drive.pressure_bar[idx], 0)
-    candidates = []
-    for lag in (0, 5, 10, 15, 20):
-        design = np.column_stack(
+    designs = {
+        lag: np.column_stack(
             (full * drive.pedal[idx - lag], -np.ones(len(idx)), -pressure)
         )
-        fit, _, rank, _ = np.linalg.lstsq(design, target, rcond=None)
-        if rank == 3 and np.all(fit >= 0) and np.all(np.isfinite(fit)):
-            error = float(np.mean((design @ fit - target) ** 2))
-            candidates.append((error, lag, fit))
-    if not candidates:
+        for lag in LAGS
+    }
+    return idx, designs, resistance
+
+
+def calibrate(drive: Drive) -> PedalMap:
+    """Fit pedal and pressure conversion on one recording, never on test data."""
+    idx, designs, resistance = calibration_data(drive)
+    target = drive.observed[idx, 2] + resistance
+    return profile(designs, target)[0]
+
+
+def profile(designs, y):
+    valid = []
+    curve = {}
+    for lag, x in designs.items():
+        c, _, rank, _ = np.linalg.lstsq(x, y, rcond=None)
+        if rank != x.shape[1] or rank != 3 or not np.isfinite(c).all() or min(c) < 0:
+            curve[str(lag)] = None
+            continue
+        loss = float(np.sqrt(np.mean((x @ c - y) ** 2)))
+        curve[str(lag)] = loss
+        valid.append((loss, lag, c))
+    if not valid:
         raise ValueError("No identifiable nonnegative pedal map")
-    _, lag, fit = min(candidates, key=lambda item: item[:2])
-    return PedalMap(*map(float, fit), lag)
+    _, lag, c = min(valid, key=lambda x: x[:2])
+    return PedalMap(*map(float, c), lag), curve
 
 
 @dataclass(frozen=True)

@@ -21,11 +21,13 @@ Click the image to replay a lane change. Switch steering models, drag either plo
 | [EngineData on a virtual CAN bus](docs/observations.md) | Flip one speed bit at 8.00 s. Frame count and timing still pass. Decoding the raw payload reveals a **0.64 km/h** change in the transmitted speed. Try a 3 ms delay to see the timing check fail instead. |
 
 <details>
-<summary><strong>Check the road-test results</strong> · 332 five-second windows across two unseen drives</summary>
+<summary><strong>Check the road-test results</strong> · 332 five-second windows across two evaluation drives</summary>
 
 [![Compare Audi Q7 road-test errors and limits for speed, yaw rate and two acceleration channels](docs/lab-validation.png)](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=validation)
 
 [Run 1](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=validation&run=20190401121727) · [Run 2](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=validation&run=20190401145936) · [Source and method](docs/road-test.md)
+
+**[CommonRoad comparison and parameter identification](docs/road-test.md#reference-model-and-identifiability).** The toolkit and CommonRoad KS give nearly identical pooled yaw-rate RMSE with a shared longitudinal model. The 88 windows starting between 0.5 and 5 m/s contribute 63.4% of squared speed error. The paired fit shows why constant rolling resistance and lift-off loss cannot be estimated separately from these observations.
 
 </details>
 

@@ -7,6 +7,11 @@ on:
     paths:
       - "lab/a2d2*.py"
       - "lab/road_test.py"
+      - "lab/identification.py"
+      - "lab/reference.py"
+      - "lab/data/reference.json"
+      - "tests/test_reference.py"
+      - "pyproject.toml"
       - "lab/road_review.html"
       - "lab/data/road-test.json"
       - "src/vehicle_dynamics_toolkit/simulation.py"
@@ -29,9 +34,13 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: python -m pip install -e .
+      - run: python -m pip install -e ".[reference]" pytest
       - name: Check pinned inputs and reproduce the published errors
         run: python -m lab.a2d2 --download --verify
+      - name: Verify identification and CommonRoad comparison
+        run: |
+          python -m pytest -q tests/test_reference.py
+          python -m lab.reference --verify
       - name: Compare both local viewers with the computed peaks
         run: |
           npm install --prefix "$RUNNER_TEMP/lab-tests" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1

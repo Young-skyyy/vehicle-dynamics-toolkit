@@ -41,6 +41,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+reference = ["commonroad-vehicle-models==3.0.2"]
 test = [
     "pytest>=7.0",
     "cantools>=39.0",
