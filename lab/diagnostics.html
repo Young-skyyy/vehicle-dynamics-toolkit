@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VDT · 失效诊断</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f6;color:#142b38;font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main,header div{max-width:1310px;margin:auto;padding:22px 3%}header{background:#102f3d;color:white}header div,.title,.filters{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:25px}h2{font-size:18px}small,.sub{color:#526970;font-size:13px}header small{color:#97edda;letter-spacing:1.4px}
+section,article{background:white;border:1px solid #dce3e6;border-radius:12px;padding:18px;margin-bottom:16px;min-width:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.groups{display:grid;grid-template-columns:repeat(6,1fr);gap:9px;margin:14px 0}
+button,select,input{color:inherit;font:inherit;background:white;border:1px solid #cbd7db;border-radius:7px;padding:6px 10px;cursor:pointer}
+button:hover,button.active,tr.active{background:#e5f6f1;border-color:#00836d}
+.groups button{text-align:left;padding:12px}.groups strong{display:block;font-size:21px}
+.bar{display:block;background:#e9eff0;height:6px;border-radius:4px;margin:8px 0}.bar i{display:block;height:100%;background:#d35d32;border-radius:4px}
+.filters{justify-content:flex-start;margin:10px 0}input{width:100px}.scroll{overflow:auto;max-height:460px}
+table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;font-size:13px}
+th,td{padding:9px 6px;border-bottom:1px solid #e5ecee}th{background:#f1f5f6;color:#49606a;position:sticky;top:0}th:first-child,td:first-child{text-align:left}
+tbody tr[data-id]{cursor:pointer}tbody tr[data-id]:hover{background:#edf7f6}.hot{color:#b64017;font-weight:650}
+.note{border-left:3px solid #058674;background:#eff8f6;padding:11px 13px;margin:12px 0}
+#detail h2{margin-bottom:8px}#detail .filters button{font-size:13px}#detail p{margin:9px 0}
+#counts{color:#b0e8de}#list button{padding:2px 6px}footer{margin-bottom:20px}
+@media(max-width:980px){.grid{grid-template-columns:1fr;gap:0}.groups{grid-template-columns:repeat(3,1fr)}.scroll{max-height:320px}}
+@media(max-width:540px){.groups{grid-template-columns:repeat(2,1fr)}section,article{padding:12px}.groups button{padding:8px}h1{font-size:21px}td,th{padding:7px 4px}}
+</style>
+<header><div><div style="padding:0;margin:0;display:block"><small>VDT　 /　 AUDI A2D2</small><h1>失效窗口诊断</h1></div><b id="counts"></b></div></header>
+<main>
+<section><div class="title"><h2>哪些工况更容易超限？</h2><span class="sub">点击分组筛选 · 橙条为组内峰值超限占比</span></div>
+<div class="groups" id="groups"></div>
+<p id="center" class="sub"></p></section>
+<section><div class="title"><h2>窗口排查</h2><button id="reset">重置筛选</button></div>
+<div class="filters">
+<select id="drive" aria-label="记录"><option value="">两段记录</option></select>
+<select id="signal" aria-label="信号"><option value="">全部信号</option></select>
+<select id="mode" aria-label="状态"><option value="review">需复查</option><option value="peak">峰值超限</option><option value="all">全部窗口</option></select>
+<input id="win" type="number" min="1" placeholder="窗口号" aria-label="窗口号">
+<span id="found" class="sub"></span></div>
+<p class="sub">按误差与对应限值之比降序排列，取峰值和 RMSE 中较大者。整段 RMSE 限值仅用于单窗复查提示。</p></section>
+<div class="grid"><article><div class="scroll"><table><thead><tr><th>记录 / 窗口</th><th>组</th><th>优先信号</th><th>最大比值</th><th>状态</th></tr></thead><tbody id="list"></tbody></table></div></article>
+<article id="detail"></article></div>
+<section><h2>消融后还有多少窗口峰值超限？</h2><p class="sub">全部窗口，按信号分别计数。括号内为其中新增超限的窗口数。</p><div class="scroll"><table id="overview"></table></div></section>
+<footer class="sub">每窗 5 秒，使用原始标定和实测控制输入。消融仅说明模型对参数的敏感性，无法独立确定实车故障。窗口与峰值步号从 1 开始。仅供本地复查。</footer>
+</main>
+<script>
+const [s,rows]=/*REPORT*/;
+const $=id=>document.getElementById(id), names={vx:'车速',yaw_rate:'横摆角速度',ax:'纵向加速度',ay:'横向加速度'},
+units={vx:'m/s',yaw_rate:'rad/s',ax:'m/s²',ay:'m/s²'},
+models={vdt:'原模型',no_loss:'去恒定损失',no_delay:'去踏板延迟',neither:'两项都去掉'},
+fields=Object.keys(names), fmt=x=>x.toFixed(3), pct=x=>(100*x).toFixed(1)+'%';
+let group=0, results=[];
+$('counts').textContent=s.all.windows+' 个窗口　 /　'+s.all.any_review+' 个需复查　 /　'+s.all.any_peak+' 个峰值超限';
+for(const d of Object.keys(s.drives))$('drive').add(new Option(d,d));
+for(const f of fields)$('signal').add(new Option(names[f],f));
+$('overview').innerHTML='<thead><tr><th>信号</th>'+Object.values(models).map(m=>'<th>'+m+'</th>').join('')+'</tr></thead><tbody>'+fields.map(f=>{
+ const a=s.all.signals[f];return '<tr><td>'+names[f]+'</td><td>'+a.peak+'</td>'+Object.keys(models).slice(1).map(m=>'<td>'+a.peak_after[m]+' (+'+a.new_peaks[m]+')</td>').join('')+'</tr>'
+}).join('')+'</tbody>';
+function drawGroups(){
+ $('groups').innerHTML=s.groups.map(g=>'<button data-g="'+g.id+'" class="'+(g.id===group?'active':'')+'">G'+g.id+' · '+g.windows+' 窗<strong>'+pct(g.any_peak/g.windows)+'</strong><span class="bar"><i style="width:'+pct(g.any_peak/g.windows)+'"></i></span>'+g.any_peak+' 窗超限</button>').join('');
+ const g=s.groups.find(g=>g.id===group),c=g?.center;
+ $('center').textContent=g?'G'+group+' 组均值　初速度 '+fmt(c.initial_mps)+' m/s　踏板 '+pct(c.pedal_mean)+'　正制动压力 '+fmt(c.positive_bar_mean)+' bar　转角绝对值 '+fmt(c.abs_steer_mean_rad)+' rad':'基于初速度、踏板、制动压力与转角分组。分组不使用模型误差。再次点击同组可取消筛选。';
+}
+function select(i,f){
+ const hit=results[i];
+ if(!hit){$('detail').textContent='无匹配窗口，请调整筛选。';return}
+ document.querySelectorAll('#list tr').forEach((tr,j)=>tr.classList.toggle('active',j===i));
+ const {r,key}=hit;f=f||key;
+ const a=r.signals[f],scores=a.scores,b=scores.vdt,l=s.limits[f],unit=units[f];
+ const diagnosis=a.improves_both.length?
+ a.improves_both.map(m=>models[m]+'后，RMSE 降低 '+pct((b.rmse-scores[m].rmse)/b.rmse)+'，峰值降低 '+pct((b.peak-scores[m].peak)/b.peak)+'。').join(' '):
+ '两项单独消融均未同时降低 RMSE 和峰值。请结合控制输入继续排查。';
+ $('detail').innerHTML='<h2>'+r.drive+'　#'+r.window+'　·　G'+r.group+'</h2><div class="filters">'+fields.map(k=>'<button data-f="'+k+'" class="'+(k===f?'active':'')+'">'+names[k]+(r.signals[k].peak_flag?' •':'')+'</button>').join('')+'</div><p>'+names[f]+'误差峰值出现在第 '+a.peak_step+' 步，预测减实测为 <b>'+fmt(a.signed_peak)+' '+unit+'</b>。</p><div class="note">'+diagnosis+'</div><p class="sub">单位 '+unit+'　RMSE 参考值 '+l.rmse+'　峰值限值 '+l.max_abs_error+'</p><table><thead><tr><th>消融设置</th><th>RMSE</th><th>绝对峰值</th><th>峰值变化</th></tr></thead><tbody>'+Object.keys(models).map(m=>{
+ const o=scores[m],d=o.peak-b.peak;return '<tr><td>'+models[m]+'</td><td>'+fmt(o.rmse)+'</td><td class="'+(o.peak>l.max_abs_error?'hot':'')+'">'+fmt(o.peak)+'</td><td>'+(m==='vdt'?'—':(d>0?'+':'')+fmt(d))+'</td></tr>'
+ }).join('')+'</tbody></table><p class="sub">圆点表示原模型峰值超限。各设置独立寻找峰值，峰值时刻可能不同。</p>';
+ $('detail').querySelectorAll('button').forEach(btn=>btn.onclick=()=>select(i,btn.dataset.f));
+}
+function refresh(){
+ drawGroups();
+ const d=$('drive').value,f=$('signal').value,w=$('win').value,mode=$('mode').value;
+ results=[];
+ for(const r of rows){
+ if((d&&r.drive!==d)||(group&&r.group!==group)||(w&&r.window!==Number(w)))continue;
+ const candidates=(f?[f]:fields).filter(k=>mode!=='peak'||r.signals[k].peak_flag);
+ if(!candidates.length)continue;
+ const key=candidates.sort((x,y)=>r.signals[y].severity-r.signals[x].severity)[0],a=r.signals[key];
+ if(mode==='review'&&a.severity<=1)continue;
+ const peak=candidates.some(k=>r.signals[k].peak_flag);
+ results.push({r,key,a,peak})
+ }
+ results.sort((x,y)=>y.a.severity-x.a.severity);
+ $('found').textContent=results.length+' 个匹配窗口';
+ $('list').innerHTML=results.map(({r,key,a,peak},i)=>'<tr data-id="'+i+'"><td><button>'+r.drive.slice(-6)+' / '+r.window+'</button></td><td>G'+r.group+'</td><td>'+names[key]+'</td><td>'+a.severity.toFixed(2)+'×</td><td class="'+(peak?'hot':'')+'">'+(peak?'峰值超限':a.severity>1?'复查':'未触发')+'</td></tr>').join('');
+ $('list').closest('.scroll').scrollTop=0;select(0)
+}
+$('groups').onclick=e=>{const b=e.target.closest('button');if(b){group=group===+b.dataset.g?0:+b.dataset.g;refresh()}};
+$('list').onclick=e=>{const tr=e.target.closest('tr');if(tr)select(+tr.dataset.id)};
+for(const id of ['drive','mode','signal','win'])$(id).oninput=refresh;
+$('reset').onclick=()=>{group=0;for(const id of ['drive','signal','win'])$(id).value='';$('mode').value='review';refresh()};
+refresh();
+</script></html>

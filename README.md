@@ -2,8 +2,11 @@
 
 [![Tests](https://github.com/Young-skyyy/vehicle-dynamics-toolkit/actions/workflows/test.yml/badge.svg)](https://github.com/Young-skyyy/vehicle-dynamics-toolkit/actions/workflows/test.yml)
 [![Vehicle lab](https://github.com/Young-skyyy/vehicle-dynamics-toolkit/actions/workflows/lab-pages.yml/badge.svg)](https://github.com/Young-skyyy/vehicle-dynamics-toolkit/actions/workflows/lab-pages.yml)
+[![Audi replay](https://github.com/Young-skyyy/vehicle-dynamics-toolkit/actions/workflows/road-test.yml/badge.svg)](https://github.com/Young-skyyy/vehicle-dynamics-toolkit/actions/workflows/road-test.yml)
 
 Replay a real Audi Q7 e-tron through a vehicle model, compare steering controllers, test car following and trace a CAN fault back to the byte that changed. Each experiment includes a baseline, a way to reproduce the result and a failure case to investigate.
+
+[Compare speed models](#how-well-does-the-model-replay-speed) · [Inspect failure windows](docs/diagnostics.md) · [Reproduce the experiments](#reproduce-the-experiments)
 
 ## Interactive vehicle lab
 
@@ -71,6 +74,25 @@ The measured traces evaluate following behavior only. The lane changes are simul
 
 </details>
 
+## How well does the model replay speed?
+
+We calibrated on one Audi A2D2 recording and replayed two others in **332 five-second windows**. Each window starts at the measured speed. VDT and the linear model use the recorded controls as they arrive.
+
+| Model | Pooled RMSE (m/s) | 5 s endpoint RMSE (m/s) | Windows with peak error above 3 m/s |
+|---|---:|---:|---:|
+| Hold initial speed | 1.362 | 2.172 | 58 |
+| Hold initial acceleration | 1.401 | 2.583 | 66 |
+| Fitted linear model | 0.842 | 1.318 | 17 |
+| VDT | 0.840 | 1.352 | 28 |
+
+The linear model and VDT nearly tie across all 83,000 samples. The linear model has fewer peak violations. The paired 95% bootstrap interval for the pooled RMSE difference (VDT minus linear) spans −0.040 to +0.034 m/s. These two drives give no clear overall winner. [See the identification method and cross-record comparisons](docs/longitudinal.md).
+
+### Where do errors concentrate?
+
+Across speed, yaw rate and both acceleration channels, **36 windows** exceed a peak limit. Two of six driving-condition clusters contain 29 of those windows. The [offline diagnostics dashboard](docs/diagnostics.md) ranks windows and compares the same inputs with the fitted pedal-off loss, pedal delay or both removed.
+
+On the second drive, start with **window 48** for a yaw-rate error of 0.535 rad/s, or **window 113** for a missed launch. Removing the loss term cuts the launch peak from 5.228 to 3.226 m/s, yet raises pooled speed RMSE to 0.882 m/s. This experiment measures model sensitivity. The physical cause remains open.
+
 ## Reproduce the experiments
 
 Run from the repository root with Python 3.10 or newer. CI covers Python 3.10–3.12.
@@ -89,11 +111,15 @@ Open `build/lab/index.html` offline. The same directory holds full-precision CSV
 
 ```bash
 python -m lab.a2d2 --download --verify
+python -m lab.longitudinal --verify
+python -m lab.diagnostics --verify
 ```
 
 This separate experiment downloads three [Audi A2D2](https://a2d2-dataset.github.io/) bus archives (440 MB total, [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/)). The first recording fits the pedal map. Two later drives test speed, yaw rate and both acceleration channels. Open `build/road-test/20190401145936/review.html` to inspect the largest speed miss. You can scrub through all 149 windows of that drive.
 
-`--verify` checks reproducibility. Add `--check` to enforce the accuracy limits. The current model fails that check. The public viewer uses [aggregate scores](lab/data/road-test.json) and needs no download.
+The last two commands reuse the verified cache offline. Open **`build/diagnostics/index.html`** to filter by recording, signal, cluster or window number. The dashboard and per-window data stay local. The repository includes [speed comparisons](lab/data/longitudinal.json) and [diagnostic counts](lab/data/diagnostics.json).
+
+`--verify` checks reproducibility. Run `python -m lab.a2d2 --check` to enforce the accuracy limits. The current model fails that check. The public viewer uses [aggregate scores](lab/data/road-test.json) and needs no download.
 
 ### Run and recheck the CAN/UDS scenario
 

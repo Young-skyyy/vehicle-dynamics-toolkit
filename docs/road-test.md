@@ -6,6 +6,8 @@
 
 [CommonRoad comparison and parameter identification](#reference-model-and-identifiability)
 
+[Cross-record speed comparisons and loss ablations](longitudinal.md)
+
 ## Results
 
 Each cell for a test drive lists RMSE followed by maximum absolute error. Limits apply separately to each signal on each recording. Both numbers must be within the limits. The thresholds are illustrative project targets fixed before scoring these recordings. They have no regulatory or manufacturer standing.

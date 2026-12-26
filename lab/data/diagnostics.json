@@ -1,0 +1,639 @@
+{
+  "calibration": "20180810150607",
+  "archives": {
+    "20180810150607": "2f8f33caf40c170baaa59b326beb682295d2cc6701393ef63aa66fbba8b46ec6",
+    "20190401121727": "a6f53677c41fb1cc1ca6b2b150f89b856c80640033eebfcc5811f9afae70f6d6",
+    "20190401145936": "ca7d15550dc84c14e70ac0102f0cca9dc5cfbcb849ea2ae386af39f7794081c0"
+  },
+  "limits": {
+    "vx": {
+      "rmse": 1.0,
+      "max_abs_error": 3.0
+    },
+    "yaw_rate": {
+      "rmse": 0.05,
+      "max_abs_error": 0.2
+    },
+    "ax": {
+      "rmse": 0.6,
+      "max_abs_error": 3.0
+    },
+    "ay": {
+      "rmse": 0.6,
+      "max_abs_error": 3.0
+    }
+  },
+  "all": {
+    "windows": 332,
+    "any_peak": 36,
+    "any_review": 77,
+    "signals": {
+      "vx": {
+        "peak": 28,
+        "rmse": 60,
+        "new_peaks": {
+          "no_loss": 1,
+          "no_delay": 1,
+          "neither": 0
+        },
+        "peak_after": {
+          "no_loss": 3,
+          "no_delay": 27,
+          "neither": 2
+        }
+      },
+      "yaw_rate": {
+        "peak": 16,
+        "rmse": 21,
+        "new_peaks": {
+          "no_loss": 0,
+          "no_delay": 0,
+          "neither": 0
+        },
+        "peak_after": {
+          "no_loss": 9,
+          "no_delay": 16,
+          "neither": 7
+        }
+      },
+      "ax": {
+        "peak": 2,
+        "rmse": 50,
+        "new_peaks": {
+          "no_loss": 0,
+          "no_delay": 1,
+          "neither": 0
+        },
+        "peak_after": {
+          "no_loss": 1,
+          "no_delay": 2,
+          "neither": 0
+        }
+      },
+      "ay": {
+        "peak": 0,
+        "rmse": 12,
+        "new_peaks": {
+          "no_loss": 0,
+          "no_delay": 0,
+          "neither": 1
+        },
+        "peak_after": {
+          "no_loss": 0,
+          "no_delay": 0,
+          "neither": 1
+        }
+      }
+    }
+  },
+  "drives": {
+    "20190401121727": {
+      "windows": 183,
+      "any_peak": 15,
+      "any_review": 41,
+      "signals": {
+        "vx": {
+          "peak": 11,
+          "rmse": 29,
+          "new_peaks": {
+            "no_loss": 1,
+            "no_delay": 1,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 1,
+            "no_delay": 11,
+            "neither": 0
+          }
+        },
+        "yaw_rate": {
+          "peak": 8,
+          "rmse": 12,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 4,
+            "no_delay": 8,
+            "neither": 3
+          }
+        },
+        "ax": {
+          "peak": 0,
+          "rmse": 30,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          }
+        },
+        "ay": {
+          "peak": 0,
+          "rmse": 4,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          }
+        }
+      }
+    },
+    "20190401145936": {
+      "windows": 149,
+      "any_peak": 21,
+      "any_review": 36,
+      "signals": {
+        "vx": {
+          "peak": 17,
+          "rmse": 31,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 2,
+            "no_delay": 16,
+            "neither": 2
+          }
+        },
+        "yaw_rate": {
+          "peak": 8,
+          "rmse": 9,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 5,
+            "no_delay": 8,
+            "neither": 4
+          }
+        },
+        "ax": {
+          "peak": 2,
+          "rmse": 20,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 1,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 1,
+            "no_delay": 2,
+            "neither": 0
+          }
+        },
+        "ay": {
+          "peak": 0,
+          "rmse": 8,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 1
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 1
+          }
+        }
+      }
+    }
+  },
+  "groups": [
+    {
+      "id": 1,
+      "center": {
+        "initial_mps": 0.03240740740740741,
+        "pedal_mean": 0.0,
+        "positive_bar_mean": 32.17116,
+        "abs_steer_mean_rad": 0.016041011856225095
+      },
+      "windows": 30,
+      "any_peak": 0,
+      "any_review": 0,
+      "signals": {
+        "vx": {
+          "peak": 0,
+          "rmse": 0,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          }
+        },
+        "yaw_rate": {
+          "peak": 0,
+          "rmse": 0,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          }
+        },
+        "ax": {
+          "peak": 0,
+          "rmse": 0,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          }
+        },
+        "ay": {
+          "peak": 0,
+          "rmse": 0,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          }
+        }
+      }
+    },
+    {
+      "id": 2,
+      "center": {
+        "initial_mps": 0.6846754057428213,
+        "pedal_mean": 0.007285573033707864,
+        "positive_bar_mean": 10.356916853932585,
+        "abs_steer_mean_rad": 0.014781168860030326
+      },
+      "windows": 89,
+      "any_peak": 5,
+      "any_review": 27,
+      "signals": {
+        "vx": {
+          "peak": 4,
+          "rmse": 19,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 1,
+            "no_delay": 4,
+            "neither": 1
+          }
+        },
+        "yaw_rate": {
+          "peak": 0,
+          "rmse": 2,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          }
+        },
+        "ax": {
+          "peak": 1,
+          "rmse": 22,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 1,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 2,
+            "neither": 0
+          }
+        },
+        "ay": {
+          "peak": 0,
+          "rmse": 0,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          }
+        }
+      }
+    },
+    {
+      "id": 3,
+      "center": {
+        "initial_mps": 2.222008547008547,
+        "pedal_mean": 0.10670728205128203,
+        "positive_bar_mean": 0.9843076923076922,
+        "abs_steer_mean_rad": 0.059321820903276805
+      },
+      "windows": 39,
+      "any_peak": 18,
+      "any_review": 30,
+      "signals": {
+        "vx": {
+          "peak": 18,
+          "rmse": 29,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 1,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 1,
+            "no_delay": 17,
+            "neither": 1
+          }
+        },
+        "yaw_rate": {
+          "peak": 5,
+          "rmse": 7,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 3,
+            "no_delay": 5,
+            "neither": 2
+          }
+        },
+        "ax": {
+          "peak": 1,
+          "rmse": 19,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 1,
+            "no_delay": 0,
+            "neither": 0
+          }
+        },
+        "ay": {
+          "peak": 0,
+          "rmse": 5,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          }
+        }
+      }
+    },
+    {
+      "id": 4,
+      "center": {
+        "initial_mps": 2.2496732026143786,
+        "pedal_mean": 0.025438117647058826,
+        "positive_bar_mean": 2.8485176470588236,
+        "abs_steer_mean_rad": 0.2949084136669839
+      },
+      "windows": 17,
+      "any_peak": 11,
+      "any_review": 12,
+      "signals": {
+        "vx": {
+          "peak": 4,
+          "rmse": 7,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 4,
+            "neither": 0
+          }
+        },
+        "yaw_rate": {
+          "peak": 11,
+          "rmse": 12,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 6,
+            "no_delay": 11,
+            "neither": 5
+          }
+        },
+        "ax": {
+          "peak": 0,
+          "rmse": 5,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          }
+        },
+        "ay": {
+          "peak": 0,
+          "rmse": 6,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          }
+        }
+      }
+    },
+    {
+      "id": 5,
+      "center": {
+        "initial_mps": 6.639496527777779,
+        "pedal_mean": 0.043800833333333344,
+        "positive_bar_mean": 2.18085,
+        "abs_steer_mean_rad": 0.01830443049796689
+      },
+      "windows": 96,
+      "any_peak": 2,
+      "any_review": 7,
+      "signals": {
+        "vx": {
+          "peak": 2,
+          "rmse": 5,
+          "new_peaks": {
+            "no_loss": 1,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 1,
+            "no_delay": 2,
+            "neither": 0
+          }
+        },
+        "yaw_rate": {
+          "peak": 0,
+          "rmse": 0,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          }
+        },
+        "ax": {
+          "peak": 0,
+          "rmse": 3,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          }
+        },
+        "ay": {
+          "peak": 0,
+          "rmse": 1,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 1
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 1
+          }
+        }
+      }
+    },
+    {
+      "id": 6,
+      "center": {
+        "initial_mps": 7.036839708561021,
+        "pedal_mean": 0.14254452459016395,
+        "positive_bar_mean": 0.018511475409836064,
+        "abs_steer_mean_rad": 0.012110321404809733
+      },
+      "windows": 61,
+      "any_peak": 0,
+      "any_review": 1,
+      "signals": {
+        "vx": {
+          "peak": 0,
+          "rmse": 0,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          }
+        },
+        "yaw_rate": {
+          "peak": 0,
+          "rmse": 0,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          }
+        },
+        "ax": {
+          "peak": 0,
+          "rmse": 1,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          }
+        },
+        "ay": {
+          "peak": 0,
+          "rmse": 0,
+          "new_peaks": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          },
+          "peak_after": {
+            "no_loss": 0,
+            "no_delay": 0,
+            "neither": 0
+          }
+        }
+      }
+    }
+  ]
+}

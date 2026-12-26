@@ -8,6 +8,13 @@ on:
       - "lab/a2d2*.py"
       - "lab/road_test.py"
       - "lab/identification.py"
+      - "lab/longitudinal.py"
+      - "lab/data/longitudinal.json"
+      - "tests/test_longitudinal.py"
+      - "lab/diagnostics.*"
+      - "lab/data/diagnostics.json"
+      - "tests/test_diagnostics.py"
+      - "tests/diagnostics_browser.cjs"
       - "lab/reference.py"
       - "lab/data/reference.json"
       - "tests/test_reference.py"
@@ -38,6 +45,14 @@ jobs:
       - run: python -m pip install -e ".[reference]" pytest
       - name: Check pinned inputs and reproduce the published errors
         run: python -m lab.a2d2 --download --verify
+      - name: Reproduce cross-record speed comparisons
+        run: |
+          python -m pytest -q tests/test_longitudinal.py
+          python -m lab.longitudinal --verify
+      - name: Reproduce window triage on both recordings
+        run: |
+          python -m pytest -q tests/test_diagnostics.py
+          python -m lab.diagnostics --verify
       - name: Verify identification and CommonRoad comparison
         run: |
           python -m pytest -q tests/test_reference.py reproduction/test_reports.py
@@ -46,4 +61,5 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/lab-tests" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
           NODE_PATH="$RUNNER_TEMP/lab-tests/node_modules" node tests/road_browser.cjs
+          NODE_PATH="$RUNNER_TEMP/lab-tests/node_modules" node tests/diagnostics_browser.cjs
       # Do not upload or cache measurements, per-sample errors or local reviews.
