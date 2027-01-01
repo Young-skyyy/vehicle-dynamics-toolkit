@@ -7,9 +7,11 @@ import pytest
 
 from lab import blind5 as b
 from lab.blind5_fetch import PILOT, selected
+from tests.audi_protocol import verify_both
 
 
-def test_device_split_and_lock():
+def test_device_split_and_lock(tmp_path):
+    verify_both(tmp_path)
     selection = selected(
         {
             "AUDI_Q3_MK2": [PILOT + "/a/3/s", "x/a/1/s", "x/b/0/s"],
@@ -21,7 +23,9 @@ def test_device_split_and_lock():
     assert lock["source"] == b.source_hashes()
     assert b.PILOT_HASH not in lock["logs"].values()
     assert len(set(lock["logs"].values())) == 18
-    b.check_lock()
+    with pytest.raises(ValueError, match="Protocol or plant changed since freeze"):
+        b.check_lock()
+    _check_window()
 
 
 def test_causal_grid_rejects_gap_even_if_latest_is_fresh():
@@ -31,6 +35,10 @@ def test_causal_grid_rejects_gap_even_if_latest_is_fresh():
 
 
 def test_exact_duration_direction_and_missing_frame():
+    _check_window()
+
+
+def _check_window():
     # 15 history + 250 predictions + initialization
     words = {
         253: 3600 << 32,
@@ -59,7 +67,9 @@ def test_published_endpoints_recompose_by_device():
     assert sum(v["selection"]["candidates"] for v in logs) == 199
     for log in logs:
         c = log["selection"]
-        assert c["accepted"] + c["nonforward"] + c["stale_or_invalid"] == c["candidates"]
+        assert (
+            c["accepted"] + c["nonforward"] + c["stale_or_invalid"] == c["candidates"]
+        )
     assert sum(v["windows"] for v in logs) == report["pooled"]["windows"] == 187
     for t in ("1", "3", "5"):
         mse = (

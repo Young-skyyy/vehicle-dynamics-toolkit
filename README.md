@@ -1,5 +1,7 @@
 # Vehicle Dynamics Toolkit
 
+[Offline Audi regression: pinned historical and current versions](docs/audi-isolation.md)
+
 [![Tests](https://github.com/Young-skyyy/vehicle-dynamics-toolkit/actions/workflows/test.yml/badge.svg)](https://github.com/Young-skyyy/vehicle-dynamics-toolkit/actions/workflows/test.yml)
 [![Vehicle lab](https://github.com/Young-skyyy/vehicle-dynamics-toolkit/actions/workflows/lab-pages.yml/badge.svg)](https://github.com/Young-skyyy/vehicle-dynamics-toolkit/actions/workflows/lab-pages.yml)
 [![Audi replay](https://github.com/Young-skyyy/vehicle-dynamics-toolkit/actions/workflows/road-test.yml/badge.svg)](https://github.com/Young-skyyy/vehicle-dynamics-toolkit/actions/workflows/road-test.yml)

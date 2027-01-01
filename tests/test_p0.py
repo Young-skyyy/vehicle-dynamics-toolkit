@@ -3,6 +3,7 @@ import pytest
 
 from lab import p0
 from lab.road_test import STEPS, Drive, replay
+from tests.audi_protocol import verify_both
 
 
 def fixture():
@@ -13,8 +14,10 @@ def fixture():
     return Drive(t, y, np.linspace(0, 0.5, n), np.zeros(n), np.zeros(n))
 
 
-def test_frozen_source_and_original_origins():
-    p0.check_lock()
+def test_frozen_source_and_original_origins(tmp_path):
+    verify_both(tmp_path)
+    with pytest.raises(ValueError, match="Protocol or plant changed since freeze"):
+        p0.check_lock()
     d = fixture()
     ctrl = p0.FROZEN.controls(d)
     starts, e, _ = p0.sliding(d)

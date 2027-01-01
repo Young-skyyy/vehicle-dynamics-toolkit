@@ -1,1 +1,4 @@
 lab/data/blind5-lock.json text eol=lf
+# Preserve the byte-exact delivery source and published P0 lock on checkout.
+src/** -text
+lab/data/p0-lock.json -text
