@@ -11,11 +11,11 @@ import random
 class SignalModel:
     def __init__(self, seed: int | None = 42):
         self._rng = random.Random(seed)
-        self.rpm = 800.0
+        self.rpm: float | None = 800.0
         self.throttle = 0.0
         self.speed = 0.0
         self.coolant_temp = 25.0
-        self.gear = 0
+        self.gear: int | None = 0
         self.soc = 80.0
         self.brake_pressure = 0.0
         self.accelerating = False
@@ -31,6 +31,8 @@ class SignalModel:
             raise ValueError("driver commands must be finite percentages in [0, 100]")
         if dt_s == 0:
             return
+        if self.rpm is None:
+            raise ValueError("Synthetic update requires a known engine speed")
         if throttle is None and brake is None:
             if not self.accelerating and self.speed <= 0:
                 self.accelerating = True
@@ -72,7 +74,7 @@ class SignalModel:
         else:
             self.gear = 0
 
-    def snapshot(self) -> dict[str, float | int | bool]:
+    def snapshot(self) -> dict[str, float | int | bool | None]:
         """Return a serializable state snapshot for adapters and assertions."""
         return {
             "rpm": self.rpm,

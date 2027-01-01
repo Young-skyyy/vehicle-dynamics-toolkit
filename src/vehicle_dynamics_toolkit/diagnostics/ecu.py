@@ -33,7 +33,11 @@ class CoreECU(SignalModel):
     def _publish_dids(self) -> None:
         for did, value in ((0x000C, self.rpm), (0x000D, self.speed),
                            (0x0005, self.coolant_temp)):
-            self.diagnostic.update_did(did, float(value))
+            if value is None:
+                # Keep the DID definition, but never publish a stale or invented sample.
+                self.diagnostic.did_values.pop(did, None)
+            else:
+                self.diagnostic.update_did(did, float(value))
 
     def update(self, dt_s: float, throttle: float | None = None,
                brake: float | None = None) -> None:

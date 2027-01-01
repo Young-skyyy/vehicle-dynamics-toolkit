@@ -29,7 +29,7 @@ PROTOCOL = (
 )
 CASES = ("tests/test_p0.py", "tests/test_blind5.py")
 LOCK = "lab/data/current-audi-source.json"
-LOCK_SHA256 = "620d6585042be53f24bd30998991d803df0686ea84a89eb9f59de0d4df915b4f"
+LOCK_SHA256 = "6426e924483717ef8d64881b672398d7434b1c99a71ec985e5dd8a47a716aa56"
 
 
 def digest(path):

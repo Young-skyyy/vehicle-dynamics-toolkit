@@ -4,8 +4,14 @@ from ..network.can_codec import build_can_frame
 from .ecu import CoreECU
 
 
+class SignalUnavailable(ValueError):
+    """The message layout has no invalid code for a missing plant signal."""
+
+
 def _gen_engine_data(veh, sim_time):
     """EMS 发动机数据信号值"""
+    if veh.rpm is None:
+        raise SignalUnavailable("EngineData requires engine RPM")
     return [
         veh.throttle,
         veh.rpm,
@@ -39,6 +45,8 @@ def _gen_abs_wheel_speed(veh, sim_time):
 
 def _gen_transmission(veh, sim_time):
     """TCU 变速箱状态信号值"""
+    if veh.gear is None or veh.rpm is None:
+        raise SignalUnavailable("Transmission requires gear and engine RPM")
     return [veh.gear, veh.coolant_temp + 10, veh.rpm]
 
 

@@ -54,7 +54,7 @@ def _make_default_torque_curve(max_torque_nm: float, idle_rpm: float = 800,
     """从归一化曲线 + 最大扭矩生成外特性扭矩曲线 (rpm → Nm)。"""
     tq_map = _NORMALIZED_TORQUE_NA if engine_type == "na" else _NORMALIZED_TORQUE_TURBO
     # Match the native plant even for fractional limits and torque ratings.
-    curve = {rpm: ratio * max_torque_nm for rpm, ratio in tq_map.items()
+    curve: dict[float, float] = {rpm: ratio * max_torque_nm for rpm, ratio in tq_map.items()
              if idle_rpm <= rpm <= max_rpm}
     for endpoint in (idle_rpm, max_rpm):
         closest = min(tq_map, key=lambda rpm: abs(rpm - endpoint))

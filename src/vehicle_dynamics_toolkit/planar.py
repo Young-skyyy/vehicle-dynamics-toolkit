@@ -497,6 +497,9 @@ def advance(car: Vehicle, config: PlanarConfig, q: Motion, command: DriverInput 
         time = start_time + i * interval + rolling
         allow_pivot = True
         while remaining > 0:
+            if TYPE_CHECKING:
+                # Wheel forces are rejected above for any non-rolling interval.
+                assert not isinstance(command, WheelForces)
             q, contact, impulse, torque_impulse = resolve(
                 car, config, q, command, time, remaining, allow_pivot=allow_pivot)
             # After the pivot hits a constraint or rest, integrate the

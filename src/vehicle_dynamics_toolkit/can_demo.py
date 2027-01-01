@@ -24,7 +24,7 @@ from .network.can_codec import (CAN_MESSAGES, encode_signal, decode_signal, buil
                         parse_can_frame, _signal_bit_positions)
 
 from .network.dbc import _SIGNAL_NAME_EN as _SIGNAL_NAME_EN, generate_dbc
-from .diagnostics.frames import generate_frame
+from .diagnostics.frames import SignalUnavailable, generate_frame
 
 logger = logging.getLogger(__name__)
 VehicleECU = CoreECU
@@ -78,7 +78,10 @@ def simulate_can_bus(duration_s: float = 5, *, ecu: CoreECU | None = None,
             timers[name] += dt * 1000  # 累计毫秒
             if timers[name] >= msg_def["cycle_ms"]:  # type: ignore[operator]
                 timers[name] -= msg_def["cycle_ms"]  # type: ignore[operator]
-                frame_data = generate_frame(name, msg_def, veh, sim_time)
+                try:
+                    frame_data = generate_frame(name, msg_def, veh, sim_time)
+                except SignalUnavailable:
+                    continue  # No invalid code in this frame. Other messages remain due.
                 bus.send(CANFrame(cast(int, msg_def["id"]), bytes(frame_data), sim_time))
 
     return {
@@ -162,7 +165,10 @@ def simulate_can_bus_advanced(duration_s: float = 10, baudrate: int = 500000,
             if timers[name] >= msg_def["cycle_ms"]:  # type: ignore[operator]
                 timers[name] -= msg_def["cycle_ms"]  # type: ignore[operator]
 
-                frame_data = generate_frame(name, msg_def, veh, sim_time)
+                try:
+                    frame_data = generate_frame(name, msg_def, veh, sim_time)
+                except SignalUnavailable:
+                    continue  # No invalid code in this frame. Other messages remain due.
                 # Fault RNG is separate from model and observation RNGs.
                 is_error = fault_rng.random() < error_rate
                 if is_error:
