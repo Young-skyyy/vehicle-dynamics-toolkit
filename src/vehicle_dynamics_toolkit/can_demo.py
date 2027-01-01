@@ -12,86 +12,23 @@ from datetime import datetime
 from typing import cast
 
 
-logger = logging.getLogger(__name__)
 
-from .uds import DTC_DATABASE, ECUDiagnosticServer, run_diagnostic_session, print_diagnostic_session
-from .ecu import CoreECU
-from .can_bus import CANBus, CANFrame
-from .can_codec import frame_bits as calc_frame_bits
+from .diagnostics.uds import DTC_DATABASE, ECUDiagnosticServer, run_diagnostic_session, print_diagnostic_session
+from .diagnostics.ecu import CoreECU
+from .network.can_bus import CANBus, CANFrame
+from .network.can_codec import frame_bits as calc_frame_bits
 
 
 # Backward-compatible re-exports; encoding has no scenario/ECU dependency.
-from .can_codec import (CAN_MESSAGES, encode_signal, decode_signal, build_can_frame,
+from .network.can_codec import (CAN_MESSAGES, encode_signal, decode_signal, build_can_frame,
                         parse_can_frame, _signal_bit_positions)
 
-# 3. ECU 仿真器
+from .network.dbc import _SIGNAL_NAME_EN as _SIGNAL_NAME_EN, generate_dbc
+from .diagnostics.frames import generate_frame
 
-# 4. CAN 帧信号生成器 —— 每个 ECU 类型一个独立函数，通过字典 dispatch
-
-# 兼容旧 CAN API；CAN、UDS、ROS2 适配器可共享同一核心实例。
+logger = logging.getLogger(__name__)
 VehicleECU = CoreECU
 
-def _gen_engine_data(veh, sim_time):
-    """EMS 发动机数据信号值"""
-    return [veh.throttle, veh.rpm, veh.coolant_temp, veh.speed, veh.signal_rng.randint(30, 50)]
-
-
-def _gen_battery_status(veh, sim_time):
-    """BMS 电池状态信号值"""
-    return [veh.soc, veh.signal_rng.uniform(350, 400), veh.signal_rng.uniform(-10, 50),
-            veh.signal_rng.uniform(25, 35), veh.signal_rng.uniform(22, 30)]
-
-
-def _gen_abs_wheel_speed(veh, sim_time):
-    """ABS 四轮轮速信号值"""
-    base = veh.speed
-    return [base + veh.signal_rng.uniform(-0.5, 0.5),
-            base + veh.signal_rng.uniform(-0.5, 0.5),
-            base + veh.signal_rng.uniform(-0.3, 0.3),
-            base + veh.signal_rng.uniform(-0.3, 0.3)]
-
-
-def _gen_transmission(veh, sim_time):
-    """TCU 变速箱状态信号值"""
-    return [veh.gear, veh.coolant_temp + 10, veh.rpm]
-
-
-def _gen_body_control(veh, sim_time):
-    """BCM 车身控制信号值（0=关闭 1=打开 2=故障 3=无效）"""
-    return [
-        0, 0, 0, 0,                           # 四门关闭
-        1 if sim_time > 2 else 0,              # 近光灯（2秒后开启）
-        0, 0,                                  # 远光/转向灯关
-        0,                                      # 后备箱关
-    ]
-
-
-# ECU 名称 → 信号生成函数 映射表
-_FRAME_GENERATORS = {
-    "EngineData":      _gen_engine_data,
-    "BatteryStatus":   _gen_battery_status,
-    "ABS_WheelSpeed":  _gen_abs_wheel_speed,
-    "Transmission":    _gen_transmission,
-    "BodyControl":     _gen_body_control,
-}
-
-
-def generate_frame(name, msg_def, veh, sim_time):
-    """根据 ECU 类型和当前车辆状态，生成 8 字节 CAN 数据帧。
-
-    通过 _FRAME_GENERATORS 字典 dispatch 到对应信号生成函数，
-    新增 ECU 只需添加函数 + 字典条目。
-    """
-    if isinstance(veh, CoreECU):
-        veh.prepare_observation()
-    generator = _FRAME_GENERATORS.get(name)
-    if generator is None:
-        raise ValueError(f"未知的 ECU 消息类型: {name}")
-    signal_values = generator(veh, sim_time)
-    return build_can_frame(msg_def, signal_values)
-
-
-# 5. CAN 总线仿真主循环
 
 def simulate_can_bus(duration_s: float = 5, *, ecu: CoreECU | None = None,
                      bus: CANBus | None = None) -> dict:
@@ -177,100 +114,6 @@ def simulate_dtc_check(seed: int | None = 42) -> dict:
         "details": details,
     }
 
-
-# 中文信号名 -> DBC 规范要求的 ASCII 信号名（DBC 只支持英文/数字/下划线）
-_SIGNAL_NAME_EN = {
-    "节气门位置": "ThrottlePos",
-    "发动机转速": "EngineRPM",
-    "冷却液温度": "CoolantTemp",
-    "车速": "VehicleSpeed",
-    "进气歧管压力": "IntakePressure",
-    "总电压": "PackVoltage",
-    "电流": "PackCurrent",
-    "最高单体温度": "CellTempMax",
-    "最低单体温度": "CellTempMin",
-    "左前轮速": "WheelFL",
-    "右前轮速": "WheelFR",
-    "左后轮速": "WheelRL",
-    "右后轮速": "WheelRR",
-    "当前档位": "GearPos",
-    "变速箱油温": "TransOilTemp",
-    "输出轴转速": "OutputShaftRPM",
-    "左前门": "DoorFL",
-    "右前门": "DoorFR",
-    "左后门": "DoorRL",
-    "右后门": "DoorRR",
-    "近光灯": "LowBeam",
-    "远光灯": "HighBeam",
-    "转向灯": "TurnSignal",
-    "后备箱": "Trunk",
-}
-
-# 7. DBC 文件生成器
-# DBC 文件格式：Vector CAN 数据库标准，CANoe / CANalyzer 直接读取。
-
-def generate_dbc(filepath: str = "simulated_ecu.dbc", baudrate: int = 500000) -> dict:
-    """从 CAN_MESSAGES 生成标准 DBC 文件"""
-    # ECU → 报文映射
-    _MSG_TO_ECU = {
-        "EngineData":     "EMS",
-        "BatteryStatus":  "BMS",
-        "ABS_WheelSpeed": "ABS",
-        "Transmission":   "TCU",
-        "BodyControl":    "BCM",
-    }
-    nodes = sorted(set(_MSG_TO_ECU.values()))
-
-    lines = []
-    lines.append('VERSION ""\n')
-    lines.append("\nNS_ : \n\tNS_DESC_\n\tCM_\n\tBA_DEF_\n\tBA_\n\tVAL_\n")
-    lines.append("\nBS_:\n")
-
-    # BU_: 节点列表
-    lines.append(f"\nBU_: {' '.join(nodes)}\n")
-
-    for msg_name, msg_def in CAN_MESSAGES.items():
-        can_id = msg_def["id"]
-        dlc = 8
-        transmitter = _MSG_TO_ECU.get(msg_name, "ECU")
-        lines.append(f"\nBO_ {can_id} {msg_name}: {dlc} {transmitter}")
-
-        for sig in msg_def["signals"]:  # type: ignore[attr-defined]
-            sig_name = _SIGNAL_NAME_EN.get(sig["name"], sig["name"].replace(" ", "_"))
-            start = sig["start"]
-            length = sig["len"]
-            # DBC: @0 = Motorola (大端), @1 = Intel (小端)
-            byte_order = "0" if sig.get("byte_order", "motorola") == "motorola" else "1"
-            signed = "-" if sig["offset"] < 0 else "+"
-            scale = sig["scale"]
-            offset = sig["offset"]
-            min_val = 0
-            max_val = round((1 << length) - 1)
-            unit = sig["unit"] if sig["unit"] else ""
-            receivers = ",".join(n for n in nodes if n != transmitter) if len(nodes) > 1 else "Vector__XXX"
-
-            lines.append(
-                f' SG_ {sig_name} : {start}|{length}@{byte_order}{signed} '
-                f'({scale},{offset}) [{min_val}|{max_val}] "{unit}"  {receivers}'
-            )
-
-    # 周期属性
-    lines.append('\nBA_DEF_ SG_ "GenMsgCycleTime" INT 0 65535;')
-    lines.append('BA_DEF_DEF_ "GenMsgCycleTime" 0;')
-    for msg_name, msg_def in CAN_MESSAGES.items():
-        lines.append(f'BA_ "GenMsgCycleTime" BO_ {msg_def["id"]} {msg_def["cycle_ms"]};')
-
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines))
-
-    return {
-        "filepath": filepath,
-        "message_count": len(CAN_MESSAGES),
-        "baudrate": baudrate,
-    }
-
-
-# 8. CAN 总线高级仿真（负载率 + ASC + 错误注入）
 
 def simulate_can_bus_advanced(duration_s: float = 10, baudrate: int = 500000,
                                error_rate: float = 0.001,

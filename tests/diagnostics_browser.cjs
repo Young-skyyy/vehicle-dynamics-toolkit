@@ -14,6 +14,7 @@ async function run() {
     const count = () => page.locator("#list tr").count();
     assert.equal(await count(), 77);
     assert.match(await page.innerText("#detail"), /#48/);
+    assert.match(await page.innerText("#detail"), /0\.036 rad\/s/);
     await page.selectOption("#mode", "peak");
     assert.equal(await count(), 36);
     await page.click("[data-g='4']");

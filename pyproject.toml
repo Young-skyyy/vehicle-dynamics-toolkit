@@ -41,6 +41,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+kit-replay = ["mat-io==0.4.2"]
+experiment = ["scipy>=1.10"]
 reference = ["commonroad-vehicle-models==3.0.2"]
 test = [
     "pytest>=7.0",
@@ -48,6 +50,7 @@ test = [
 ]
 
 [project.scripts]
+vdt = "vehicle_dynamics_toolkit.cli:main"
 vehicle-dynamics-demo = "vehicle_dynamics_toolkit.__main__:main"
 vehicle-dynamics-showcase = "vehicle_dynamics_toolkit.showcase:main"
 

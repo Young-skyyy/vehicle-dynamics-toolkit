@@ -2,10 +2,13 @@
 
 import argparse
 import json
+import math
 from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
+
+from vehicle_dynamics_toolkit.lateral_dynamics import integrate_lateral
 
 from . import longitudinal
 from .a2d2 import PUBLISHED, verify, write_json
@@ -18,6 +21,7 @@ from .road_test import (
     TEST_RUNS,
     align,
     calibrate,
+    q7_proxy,
     replay,
     summarize,
 )
@@ -26,7 +30,7 @@ REPORT = PUBLISHED.with_name("diagnostics.json")
 FEATURES = ("initial_mps", "pedal_mean", "positive_bar_mean", "abs_steer_mean_rad")
 
 
-def cluster(x, k=6):
+def cluster(x, k=6, *, seed=42):
     """Standardized descriptive k-means, with deterministic restarts."""
     x = np.asarray(x, dtype=float)
     if x.ndim != 2 or not len(x) or not np.isfinite(x).all() or k < 1:
@@ -35,7 +39,7 @@ def cluster(x, k=6):
     z = (x - x.mean(axis=0)) / np.where(scale > 1e-10, scale, 1)
     unique = np.unique(z, axis=0)
     k = min(k, len(unique))
-    rng = np.random.default_rng(42)
+    rng = np.random.default_rng(seed)
     best = np.inf
     for _ in range(16):
         centers = unique[rng.choice(len(unique), k, replace=False)]
@@ -155,6 +159,30 @@ def describe(rows, matrix):
     return groups
 
 
+def yaw_at_speed(drive, speed, *, historical=False):
+    """Replay endpoint speeds without yaw feedback.
+
+    Only the published historical plant imposed kinematic yaw below 1 m/s.
+    The current integrator handles all forward speeds, including rest.
+    """
+    car = q7_proxy()
+    yaw = np.empty_like(speed, dtype=float)
+    dt = np.diff(drive.time_us) * 1e-6
+    for w, values in enumerate(speed):
+        rate = float(drive.observed[w * STEPS, 1])
+        vy = car.cg_to_rear * rate
+        for i, value in enumerate(values):
+            j = w * STEPS + i
+            steer, vx = float(drive.steer_rad[j]), float(value)
+            if historical and vx < 1:
+                rate = vx * math.tan(steer) / car.wheelbase
+                vy = car.cg_to_rear * rate
+            else:
+                vy, rate = integrate_lateral(car, vx, vy, rate, steer, float(dt[j]))
+            yaw[w, i] = rate
+    return yaw
+
+
 def diagnose(cache):
     road = json.loads(PUBLISHED.read_text(encoding="utf8"))
     reference = json.loads(longitudinal.REPORT.read_text(encoding="utf8"))
@@ -169,6 +197,16 @@ def diagnose(cache):
         for name, variant in longitudinal.variants_for(model, ablate=True).items():
             run = replay(drive, variant.controls(drive))
             if name == "vdt":
+                reproduced = yaw_at_speed(drive, run.predicted[:, :, 0], historical=True)
+                if not np.allclose(
+                    reproduced, run.predicted[:, :, 1], atol=1e-10, rtol=0
+                ):
+                    raise ValueError("Lateral replay disagrees with the original plant")
+                conditional = (
+                    yaw_at_speed(drive, run.measured[:, :, 0], historical=True) - run.measured[:, :, 1]
+                )
+                if not np.isfinite(conditional).all():
+                    raise ValueError("Non-finite conditional yaw error")
                 verify(summarize(run)["metrics"], road["results"][key]["metrics"])
             residuals[name] = run.predicted - run.measured
             verify(
@@ -182,6 +220,10 @@ def diagnose(cache):
             for j, field in enumerate(FIELDS):
                 errors = {m: e[w, :, j] for m, e in residuals.items()}
                 signals[field] = screen(errors, LIMITS[field])
+            signals["yaw_rate"]["measured_speed_diagnostic"] = {
+                "peak": float(np.abs(conditional[w]).max()),
+                "rmse": float(np.sqrt(np.mean(conditional[w] ** 2))),
+            }
             rows.append(
                 {
                     "drive": key,
@@ -197,6 +239,11 @@ def diagnose(cache):
         "archives": ARCHIVES,
         "limits": LIMITS,
         "all": counts(rows),
+        "yaw_peak_with_measured_speed": sum(
+            r["signals"]["yaw_rate"]["measured_speed_diagnostic"]["peak"]
+            > LIMITS["yaw_rate"]["max_abs_error"]
+            for r in rows
+        ),
         "drives": {k: counts([r for r in rows if r["drive"] == k]) for k in TEST_RUNS},
         "groups": groups,
     }

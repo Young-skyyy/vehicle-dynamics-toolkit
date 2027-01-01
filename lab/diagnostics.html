@@ -69,6 +69,15 @@ function select(i,f){
  $('detail').innerHTML='<h2>'+r.drive+'　#'+r.window+'　·　G'+r.group+'</h2><div class="filters">'+fields.map(k=>'<button data-f="'+k+'" class="'+(k===f?'active':'')+'">'+names[k]+(r.signals[k].peak_flag?' •':'')+'</button>').join('')+'</div><p>'+names[f]+'误差峰值出现在第 '+a.peak_step+' 步，预测减实测为 <b>'+fmt(a.signed_peak)+' '+unit+'</b>。</p><div class="note">'+diagnosis+'</div><p class="sub">单位 '+unit+'　RMSE 参考值 '+l.rmse+'　峰值限值 '+l.max_abs_error+'</p><table><thead><tr><th>消融设置</th><th>RMSE</th><th>绝对峰值</th><th>峰值变化</th></tr></thead><tbody>'+Object.keys(models).map(m=>{
  const o=scores[m],d=o.peak-b.peak;return '<tr><td>'+models[m]+'</td><td>'+fmt(o.rmse)+'</td><td class="'+(o.peak>l.max_abs_error?'hot':'')+'">'+fmt(o.peak)+'</td><td>'+(m==='vdt'?'—':(d>0?'+':'')+fmt(d))+'</td></tr>'
  }).join('')+'</tbody></table><p class="sub">圆点表示原模型峰值超限。各设置独立寻找峰值，峰值时刻可能不同。</p>';
+ if(f==='yaw_rate'){
+   const y=a.measured_speed_diagnostic;
+   const note=document.createElement('p');
+   note.className='note';
+   note.textContent='仅做定位 · 以每步实测车速驱动相同横向模型，横摆峰值误差为 '+fmt(y.peak)+' rad/s，RMSE 为 '+fmt(y.rmse)+' rad/s。'+
+    (a.peak_flag&&y.peak<=l.max_abs_error?'峰值回到限值内，先排查车速误差传递。':'')+
+    '此处用了实测终点速度，不计入预测成绩。';
+   $('detail').append(note);
+ }
  $('detail').querySelectorAll('button').forEach(btn=>btn.onclick=()=>select(i,btn.dataset.f));
 }
 function refresh(){

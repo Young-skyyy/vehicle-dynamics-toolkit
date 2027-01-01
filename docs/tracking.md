@@ -45,3 +45,51 @@ The default sensitivity experiment uses illustrative front-wheel parameters. The
 A stronger perturbation exposes tracking loss. With 60 ms delay, 80 ms lag, a 12° stop and 35°/s rate limit, the 12 m/s, 24 m, 4 m case loses the forward circle intersection. The test `test_tracking_loss_is_explicit_in_harsher_stress_case` asserts this failure. A missing target cannot yield a complete tracking score.
 
 The underlying plant uses linear tires without load transfer, combined slip or steering feedback torque. In particular, severe maneuvers can exceed the tire model's range. Run `python -m pytest tests/test_tracking.py` to check geometry, step response, reversal, feedback and the failure case.
+
+## Reading the linear tire warning
+
+The Python metrics and steering table screen the whole recording. A peak absolute lateral acceleration above 1 g or a peak absolute front or rear slip angle above 5 degrees triggers a warning. These are illustrative screening thresholds. A result below both thresholds does not establish physical validity. The model never clips the acceleration to pass this check.
+
+Each sample reports acceleration and slip from the **previous** held steering input. The initial sample has neither value. The final logged command has no effect. Slip is evaluated at positive speed, including the low-speed implicit branch. Traces without valid slip samples have an unknown range flag.
+
+At 12 m/s over 24 m, constrained 4 m Pure Pursuit reaches 0.892 g and 5.49 degrees of slip. The slip threshold alone triggers the warning. The stress test in `tests/test_plant_limits.py` uses 18.4375 m/s with ideal steering outside the CLI grid. Its 2.413 g peak illustrates extrapolation of the linear force law. It cannot establish achievable road grip.
+
+## Brake delivery during a lane change
+
+Use the existing Python loop after installation. This forward-running example
+reports projected road distance from the path origin, including the approach.
+It withholds the full-bend tracking score if the rear axle falls short.
+
+```python
+import numpy as np
+from vehicle_dynamics_toolkit.control import (
+    PurePursuit, ReferencePath, SteeringLimits, metrics, s_curve, simulate,
+)
+from vehicle_dynamics_toolkit.planar import PlanarConfig
+
+path = ReferencePath(s_curve(length=42))
+trace = simulate(
+    path, PurePursuit(4), speed=12, duration=6, limits=SteeringLimits(),
+    planar=PlanarConfig(mu=0.45),
+    brake=lambda s: 0.5 if 110 <= round(s.time_s * 100) < 170 else 0,
+    on_braking=print,
+)
+# The example path is monotone in x. Its bend spans x=12 to x=54 m.
+arc = np.r_[0, np.cumsum(np.linalg.norm(path.segments, axis=1))]
+done, goal = np.interp([trace[-1].reference_x_m, 54], path.points[:, 0], arc)
+print("road m", min(done, goal), "of", goal, "remaining m", max(0, goal - done))
+print("bend RMSE m", metrics(trace, 42)["bend_rmse_m"] if done >= goal else None)
+```
+
+The callback receives one BrakeSummary after success. duration_s adds only
+positive brake holds. requested_ns and delivered_ns are positive wheel-axis
+brake impulses in N s. The latter integrates both axles after friction limits
+with the same RK4 weights as the plant, before steering projection and road
+loads. vx_drop_mps sums body longitudinal speed drops on those same holds.
+The final logged command has no duration. With no braking all four totals
+are zero and a delivery ratio is undefined. With braking, legacy delivery is
+None. Any unresolved braking hold makes total delivery unknown. At plant
+level, mixed throttle and brake, net wheel-force inputs, and braking during
+contact cannot identify separate forward brake delivery. The loop cuts
+throttle while braking. The callback covers the whole run, even if the bend
+is unfinished. The existing RMSE uses time samples inside the bend.

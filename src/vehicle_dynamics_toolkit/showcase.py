@@ -5,25 +5,26 @@ simulation evidence. Faults affect diagnostic status or transport, not mechanics
 """
 from __future__ import annotations
 
-import argparse
 from contextlib import ExitStack
 import csv
 from dataclasses import asdict
 import json
 import math
 from pathlib import Path
-import subprocess
 from typing import cast
 import zipfile
 
-from .can_bus import CANBus, CANFrame, FrameFilter
-from .can_demo import CAN_MESSAGES, generate_dbc, generate_frame, parse_can_frame
-from .ecu import DynamicsECU
+from .network.can_bus import CANBus, CANFrame, FrameFilter
+from .network.can_codec import CAN_MESSAGES, parse_can_frame
+from .network.dbc import generate_dbc
+from .diagnostics.frames import generate_frame
+from .presentation.showcase import plot as _plot
+from .diagnostics.ecu import DynamicsECU
 from .fmu import build_fmu
 from .fmu_driver import FMUPlant
 from .observations import DROP_SLOT, PERIOD_S, SHOWCASE_SAMPLES, audit_engine_data
 from .simulation import DriverInput, DynamicsModel, DynamicsState
-from .uds_can import CANDiagnosticTester, VirtualECUNode
+from .diagnostics.uds_can import CANDiagnosticTester, VirtualECUNode
 
 DT = PERIOD_S
 SAMPLES = SHOWCASE_SAMPLES
@@ -38,38 +39,6 @@ def _control(step: int) -> tuple[str, DriverInput]:
     if step <= 1500:
         return "coast", DriverInput()
     return "brake_to_stop", DriverInput(brake=.7)
-
-
-def _plot(rows: list[dict], output: Path) -> None:
-    import matplotlib
-    matplotlib.use("Agg")
-    from matplotlib import pyplot as plt
-    fig, axes = plt.subplots(2, 2, figsize=(11, 7), constrained_layout=True)
-    time = [r["t"] for r in rows]
-    axes[0, 0].plot(time, [r["vx"] * 3.6 for r in rows], label="Physical speed")
-    axes[0, 0].plot(time, [r["can_speed_kmh"] if r["can_speed_kmh"] != "" else math.nan for r in rows],
-                    "--", label="CAN decoded")
-    axes[0, 0].set(ylabel="Speed (km/h)", xlabel="Time (s)")
-    axes[0, 0].legend()
-    axes[0, 1].plot(time, [r["throttle"] for r in rows], label="Throttle")
-    axes[0, 1].plot(time, [r["brake"] for r in rows], label="Brake")
-    axes[0, 1].set(ylabel="Normalized command", xlabel="Time (s)")
-    axes[0, 1].legend()
-    axes[1, 0].plot([r["position_x"] for r in rows], [r["position_y"] for r in rows])
-    axes[1, 0].set(xlabel="World x (m)", ylabel="World y (m)")
-    axes[1, 0].set_aspect("equal", adjustable="datalim")
-    axes[1, 1].plot(time, [r["yaw_rate"] for r in rows])
-    axes[1, 1].set(xlabel="Time (s)", ylabel="Yaw rate (rad/s)")
-    for ax in (axes[0, 0], axes[0, 1], axes[1, 1]):
-        for point in (8, 12, 15):
-            ax.axvline(point, color="grey", linewidth=.6, alpha=.5)
-    for ax in axes.flat:
-        ax.grid(alpha=.2)
-    fig.suptitle("Reference vehicle: launch / turn / coast / brake\n"
-                 "CAN gap at 9 s | Diagnostic fault at 10 s | DTC cleared at 14 s\n"
-                 "Simulation evidence; not measured vehicle data", fontsize=12)
-    fig.savefig(output, dpi=150)
-    plt.close(fig)
 
 
 def run_showcase(output: str | Path, *, with_fmu: bool = False,
@@ -252,25 +221,10 @@ def run_showcase(output: str | Path, *, with_fmu: bool = False,
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=Path("build/showcase"))
-    parser.add_argument("--with-fmu", action="store_true")
-    parser.add_argument("--compiler", help="C++17 compiler executable (including Zig)")
-    parser.add_argument("--no-plot", action="store_true")
-    args = parser.parse_args()
-    try:
-        report = run_showcase(args.output, with_fmu=args.with_fmu, compiler=args.compiler, plot=not args.no_plot)
-    except (OSError, RuntimeError, ValueError, ImportError, subprocess.CalledProcessError) as error:
-        args.output.mkdir(parents=True, exist_ok=True)
-        (args.output / "report.json").write_text(json.dumps({"passed": False, "error": str(error)}, indent=2),
-                                                 encoding="utf-8")
-        print(f"FAIL: {error}")
-        return 1
-    print(f"{'PASS' if report['passed'] else 'FAIL'}: {report['samples']} samples, "
-          f"{report['received_periodic_frames']} CAN frames, "
-          f"{report['detected_can_gaps']} detected gap; FMU {report['fmu']}")
-    print(f"Evidence: {args.output.resolve()}")
-    return 0 if report["passed"] else 1
+    import sys
+    from .cli import main as entry
+
+    return entry(["showcase", *sys.argv[1:]])
 
 
 if __name__ == "__main__":

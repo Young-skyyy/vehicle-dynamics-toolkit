@@ -46,6 +46,19 @@ def lifecycle_checks(plant: FMUPlant) -> None:
     plant.initialize()
     assert plant.state()["vx"] == 0 and plant.state()["t"] == 0
 
+    # Reset during deceleration. Each exact stop and its next positive
+    # float distinguish a fresh model from stale low bits or fused forces.
+    for edge, brake in ((0.018987506072599487, .02), (0.0679875778570466, .12)):
+        for speed in (edge, math.nextafter(edge, math.inf)):
+            plant.initialize(3.92)
+            plant.step(.001, DriverInput(0, .5, 0))
+            plant.initialize(speed)
+            state = plant.step(1 / 16, DriverInput(0, brake, 0))
+            assert state["vx"] == speed - edge
+            assert state["gear"] == int(speed > edge)
+            assert plant.step(1 / 16, DriverInput(0, brake, 0))["vx"] == 0
+            assert plant.step(1 / 16, DriverInput(.6, 0, 0))["vx"] > 0
+
 
 def check(compiler: str | None = None, require_installed: bool = False,
           output: Path | None = None) -> dict:

@@ -50,7 +50,13 @@ Python 参考是 `simulation.py`，调用修复后的纵向和横向函数。C++
 
 每个控制样本作用于一个固定步长，输出记录是推进后的状态，首条时间是 dt。纵向在停车发生于步长内部时按停车时间计算距离；`ax` 为该步速度变化除以 dt。位置采用世界坐标，转向时 x/y 都进行坐标变换。
 
-横向动力学使用当前纵向速度，显式欧拉子步由横向衰减速率限制。低于 1 m/s 使用运动学近似；它是避免低速奇异的简化切换，不是经过标定的低速轮胎模型。独立的 Python 阶跃转向也支持 RK4 和 Pacejka；本次跨语言对比只覆盖线性轮胎及默认车辆参数。
+The current linear bicycle plant uses 16 backward Euler substeps per held input up to 0.5 m/s, solving for lateral speed and yaw rate normalized by forward speed. From 0.5 to 1 m/s it linearly interpolates between the implicit and substepped explicit solutions of the same equations. Above this interval it uses only the explicit solution. At a stop the plant sets lateral speed and yaw rate to zero and integrates the incoming curvature over the distance traveled. These numerical thresholds control stiffness and have no tire calibration significance.
+
+For Python step steering, the default linear Euler path shares that solver. RK4 and Pacejka retain their separate substep integration. In calc_step_steer_response the default record lasts three seconds. Set duration_s to extend it. The last 0.5 seconds must have both |dvy/dt| at most 0.001 m/s^2 and |dr/dt| at most 0.001 rad/s^2 for tail_settled. For Pacejka, steady_state_source is numerical_tail only when this screen passes. Otherwise the steady values are None and the transient final values remain available. For linear tires, the analytical equilibrium is independent of transient settling. The screen does not prove asymptotic stability or validate measured tire behavior.
+
+The [R3 regression protocol](validation-r3.md) separates numerical error from historical data fit. At 0.5 m/s an instantaneous 0.1 rad steering step initially requests 8,000 N through the linear front tire. The resulting 5.33 m/s^2 is the zero-time limit of this model. A 100 ms ramp produces a much lower peak. With substeps, endpoint ay uses the final axle forces, while the change in vy divided by the whole step is an interval average.
+
+For a Python step response, first_slip_warning_s marks the first sample above 5 degrees of absolute linearized axle slip. first_lateral_dominance_s marks the first sample with |vy| greater than vx. Both may be None. These checks remain separate from tail_settled. At large angles the slip proxy may even exceed 180 degrees and cannot be interpreted as a physical angle. The returned state is not clipped. Explicit lateral integration requiring more than 100,000 substeps in a single call raises ValueError before the loop. Shorter steps can reduce work per call but do not necessarily reduce total work.
 
 测试六种工况，每种 dt=0.01 和 0.005 秒，共 12 组、18,600 个样本：静止起步、滑行、制动、左转、右转、转弯制动至停止。相对容差为 0.1%，绝对容差为 1e-6（各字段 SI 单位），判定使用 `abs(actual-reference) <= atol + rtol*abs(reference)`；挡位必须完全一致，时间误差不超过 1e-9 秒。
 
@@ -72,6 +78,33 @@ Python 参考是 `simulation.py`，调用修复后的纵向和横向函数。C++
 使用模型约定 g=9.8 m/s²、ρ=1.225 kg/m³。匀速/恒减速度容差只允许浮点误差；
 空阻容差允许显式欧拉截断误差；稳态转向在无纵向阻力、小转角下持续 10 s。
 这些验证只适用于上述假设，不代表轮胎非线性、急转或实车标定精度。
+
+## 停车步界与浮点融合回归
+
+`scripts/check_stop_boundaries.py` 以同一组输入分别运行 Python、独立 C++ 核心和 FMI 2.0 动态库。无需 ROS 或第三方 Python 包。每个运行目录保存输入、原生输出和 `report.json`，失败时进程返回非零。使用支持下列选项的 GCC 或 Clang，Windows 也可以将编译器路径指向 Zig 0.13 的 zig.exe。
+
+~~~powershell
+$run = Join-Path 'D:\Codex-Output\Builds' ('vdt-stops-' + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $run | Out-Null
+$env:TEMP = $env:TMP = $run
+$env:ZIG_GLOBAL_CACHE_DIR = Join-Path $run 'zig-global'
+$env:ZIG_LOCAL_CACHE_DIR = Join-Path $run 'zig-local'
+$compiler = 'zig.exe'
+foreach ($mode in 'off', 'fast') {
+    python scripts/check_stop_boundaries.py --compiler $compiler --mode $mode --output "$run\$mode"
+    if ($LASTEXITCODE -ne 0) { throw "stop check failed ($mode)" }
+}
+~~~
+
+Linux 例子为 `python3 scripts/check_stop_boundaries.py --compiler g++ --mode fast --output build/stops-fast`，另用 `--mode off` 和独立目录复核。CI 的 `stop-boundaries` 作业对两个平台分别执行两种配置。`off` 使用 -O2 -ffp-contract=off，`fast` 使用 -O3 -march=native -ffp-contract=fast。后者允许编译器融合乘加，未开启全局 fast-math。实际是否融合取决于目标 CPU 和编译器。两个配置同时改变优化级别，定位原因需在相同优化级别下单独切换融合。
+
+默认车零油门直线制动。6 个步长、100 个制动量，每组取单步停车边界及上下相邻的二进制浮点值，共 1800 例。参考计算独立按双精度依次舍入滚阻、风阻和制动力，再以有理数计算步首速度减去减速度与步长的乘积。逐例精确检查末速、挡位及转速，负余速按禁止倒车约束取零。R8 中即使末速差约 1e-16 m/s，也会改变空挡和一挡的判定。此专项比常规轨迹容差严格，不改变原有门槛。FMI 动态库接口检查不代替打包、标准符合性或实车验证。
+
+## 分段续算、重新初始化与观测值
+
+- 连续分段应保留原模型、命令次序和步长。Python 整模型 deepcopy、同版本本机自有对象的 pickle 往返及 C++ 完整模型值复制可保留积分低位。测试仅说明当前实现的行为，不提供跨版本存档格式。不要反序列化不可信的 pickle。
+- `DynamicsModel.step` 的返回值、`DynamicsState` 和 ECU 的 snapshot 是观测数据。用其中的 vx 创建新模型会从该舍入值重新积分，时间、位置和补偿重新初始化。示例为关闭滚阻及风阻、半制动、步长 1/64 s，初速取计算的减速度数值。第一步后按公开速度重启，随后 63 步的正确参考以该公开速度为初值；连续模型的正确参考以最初速度为初值。两者可能在零速边界给出不同挡位。回归分别对照各自初始条件，不要求出现差异。
+- `FMUPlant.initialize` 调用 fmi2Reset 并按指定初速和起始时间重建模型，适合开始新工况。暂停后直接在同一实例继续 doStep 可保留状态。模型描述的 canGetAndSetFMUstate 和 canSerializeFMUstate 均为 false，未提供 FMI 状态保存、恢复和跨进程回滚。UDS 的应答也不代表物理模型重置。
 
 ## 物理状态与协议/FMUs 联调
 
@@ -136,3 +169,40 @@ RMSE、逐字段判定和两个 CSV 的 SHA-256，保留来源声明。来源由
 本地 Windows 已执行 pytest、mypy、C++ 核心回放和原生 FMU/CAN/UDS 联调；
 报告存放在 build 下，不提交编译产物。完整 ROS2 节点构建、话题通信、ROS bag、
 调度截止时间、非默认车型与真实试验精度仍需各自的验证。
+
+## Reproducing the historical Audi tests and testing the current plant
+
+From the checkout root, use a Python environment with the project test dependencies. The historical command needs the Git object for cf12bbbc69e0c5b50a623492683471523f6c927e. It creates a new directory, copies the unmodified protocol files and tests, verifies the imported package location and runs the original tests with the pinned plant. It never regenerates locks. See [P0](p0.md) and [Blind5](blind5.md) for the original cached inputs and optional dependencies.
+
+~~~powershell
+$run = Join-Path D:\Codex-Output\Builds ("vdt-" + [guid]::NewGuid())
+New-Item -ItemType Directory $run | Out-Null
+$env:TMP = $env:TEMP = $run
+$env:PYTHONDONTWRITEBYTECODE = "1"
+$env:ZIG_GLOBAL_CACHE_DIR = Join-Path $run "zig"
+$env:ZIG_LOCAL_CACHE_DIR = Join-Path $run "local"
+$env:PYTHONPATH = "$PWD\src;$PWD"
+python scripts/check_frozen_audi.py "$run\audi"
+# Optional raw replay with verified Audi caches from the two linked documents.
+# Set $semantic, $a2d2 and $blind5 to the three respective cache directories.
+if ($LASTEXITCODE -ne 0) { throw "Frozen verification failed" }
+if ($semantic -and $a2d2 -and $blind5) {
+    Push-Location "$run\audi" -ErrorAction Stop
+    try {
+        $env:PYTHONPATH = "$PWD\src;$PWD"
+        python -m lab.p0 blind --cache $semantic --output "$run\blind.json"
+        python -m lab.p0 development --cache $a2d2 --output "$run\dev.json"
+        python -m lab.blind5 --cache $blind5 --output "$run\fresh-blind5.json"
+    } finally {
+        Pop-Location
+        $env:PYTHONPATH = "$PWD\src;$PWD"
+    }
+}
+# Current plant. The example uses a C++17 compiler on PATH.
+python -m pytest -p no:cacheprovider -q tests/test_plant_limits.py tests/test_dynamics_regressions.py
+python scripts/compare_py_cpp.py --check --output "$run\parity"
+python scripts/check_fmu_install.py --output "$run\fmu.json"
+python -m pytest -p no:cacheprovider -ra
+~~~
+
+The last command deliberately includes the original protocol tests. On a changed plant, test_frozen_source_and_original_origins and test_device_split_and_lock reject the changed source fingerprint. Keep these failures visible. Passing the frozen tests in the historical environment provides no empirical validation of the new plant.

@@ -252,9 +252,9 @@ class TestWheelForce:
 
     def test_gear_override_works(self, sedan):
         """强制 1 档 vs 自动选档应有不同驱动力"""
-        f_auto = calc_wheel_force(sedan, 15)  # 15 m/s=54 km/h, 自动选高档
-        f_g1 = calc_wheel_force(sedan, 15, gear_override=1)
-        # 1 档扭矩放大更大
+        # 10 m/s is below the first-gear redline.
+        f_auto = calc_wheel_force(sedan, 10)
+        f_g1 = calc_wheel_force(sedan, 10, gear_override=1)
         assert f_g1 > f_auto
 
 

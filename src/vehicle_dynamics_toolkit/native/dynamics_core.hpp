@@ -60,75 +60,144 @@ class Model {
     throttle = std::clamp(throttle, 0.0, 1.0);
     brake = std::clamp(brake, 0.0, 1.0);
     steer = std::clamp(steer, -.7, .7);
-    const double old_vx = s_.vx, old_vy = s_.vy, old_heading = s_.heading;
+    const double old_vx = s_.vx, old_vy = s_.vy;
     const int gear = s_.vx > 0 ? select_gear(s_.vx) : (throttle > 0 ? 1 : 0);
     const double ratio = gear ? p_.gears[gear - 1] * p_.final_drive : 0;
     const double rpm = s_.vx * ratio * 60 / (2 * pi * p_.wheel_radius);
     const double drive = throttle * torque(rpm) * ratio * p_.efficiency / p_.wheel_radius;
-    const double resistance = p_.rolling_coeff * p_.mass * gravity + .5 * 1.225 * p_.cd * p_.area * s_.vx * s_.vx;
-    double ax = (drive - resistance) / p_.mass - brake * gravity * .8;
+    // Round each force before summing as in Python. Fusing a product into
+    // the sum can flip the stop gear even without fast-math.
+    const volatile double rolling = p_.rolling_coeff * p_.mass * gravity;
+    const volatile double aero = .5 * 1.225 * p_.cd * p_.area * (s_.vx * s_.vx);
+    const double resistance = rolling + aero;
+    const volatile double brake_force = brake * p_.mass * gravity * .8;
+    double ax = (drive - resistance - brake_force) / p_.mass;
     if (s_.vx == 0) ax = std::max(0.0, ax);
     const double moving_time = ax < 0 ? std::min(dt, -s_.vx / ax) : dt;
     const double distance = std::max(0.0, s_.vx * moving_time + .5 * ax * moving_time * moving_time);
-    s_.vx = std::max(0.0, s_.vx + ax * dt);
+    const double dv = ax * dt;
+    s_.vx = std::max(0.0, old_vx + dv);
+    // FastTwoSum plus the product residual, as in DynamicsModel.step.
+    const double tail = vx_tail_;
+    vx_tail_ = 0;
+    if (ax < 0 && old_vx >= -dv) {
+      const double low = (dv - (s_.vx - old_vx)) + std::fma(ax, dt, -dv) + tail;
+      const double corrected = std::max(0.0, s_.vx + low);
+      if (corrected > 0) vx_tail_ = low - (corrected - s_.vx);
+      s_.vx = corrected;
+    }
     s_.ax = (s_.vx - old_vx) / dt;
-    const double b = p_.wheelbase - p_.a;
-    if (s_.vx < 1) {
-      s_.yaw_rate = s_.vx * std::tan(steer) / p_.wheelbase;
-      s_.vy = b * s_.yaw_rate;
-      s_.ay = s_.vx * s_.yaw_rate;
+    advance_motion(old_vx, moving_time, distance, steer);
+    if (s_.vx == 0) {
+      s_.ay = -old_vy / dt;
     } else {
-      const double iz = p_.mass * p_.a * b;
-      const double rate = (p_.cf + p_.cr) / (p_.mass * s_.vx)
-        + (p_.a * p_.a * p_.cf + b * b * p_.cr) / (iz * s_.vx);
-      const int n = std::max(1, static_cast<int>(std::ceil(dt * rate / .2)));
-      const double h = dt / n;
-      for (int i = 0; i < n; ++i) {
-        const auto [fyf, fyr] = forces(steer);
-        const double dvy = (fyf + fyr) / p_.mass - s_.vx * s_.yaw_rate;
-        const double dr = (p_.a * fyf - b * fyr) / iz;
-        s_.vy += h * dvy;
-        s_.yaw_rate += h * dr;
-      }
-      const auto [fyf, fyr] = forces(steer);
+      const auto [fyf, fyr] = forces(steer, s_.vx);
       s_.ay = (fyf + fyr) / p_.mass;
     }
-    s_.heading += s_.yaw_rate * dt;
-    const double heading = .5 * (old_heading + s_.heading);
-    const double lateral_distance = .5 * (old_vy + s_.vy) * dt;
-    s_.position_x += distance * std::cos(heading) - lateral_distance * std::sin(heading);
-    s_.position_y += distance * std::sin(heading) + lateral_distance * std::cos(heading);
     s_.gear = s_.vx > 0 ? select_gear(s_.vx) : (throttle > 0 ? 1 : 0);
-    s_.engine_rpm = s_.gear ? std::clamp(s_.vx * p_.gears[s_.gear-1] * p_.final_drive * 60
-      / (2 * pi * p_.wheel_radius), p_.idle_rpm, p_.max_rpm) : 0;
-    s_.engine_torque = throttle * torque(s_.engine_rpm);
+    const double raw_rpm = s_.gear ? s_.vx * p_.gears[s_.gear-1] * p_.final_drive * 60
+      / (2 * pi * p_.wheel_radius) : 0;
+    s_.engine_rpm = s_.gear ? std::clamp(raw_rpm, p_.idle_rpm, p_.max_rpm) : 0;
+    s_.engine_torque = throttle * torque(raw_rpm);
     s_.t += dt;
     return s_;
   }
  private:
   Parameters p_;
   State s_;
+  double vx_tail_ = 0;
   std::map<double, double> curve_;
+  bool over_redline(double rpm) const { return rpm > p_.max_rpm * (1 + 1e-12); }
   int select_gear(double vx) const {
+    const auto tallest = std::min_element(p_.gears.begin(), p_.gears.end());
+    if (over_redline(vx * (*tallest) * p_.final_drive * 60 / (2 * pi * p_.wheel_radius)))
+      return static_cast<int>(tallest - p_.gears.begin()) + 1;
     double best = std::numeric_limits<double>::infinity();
     int selected = 1;
     for (size_t i = 0; i < p_.gears.size(); ++i) {
       const double rpm = vx * p_.gears[i] * p_.final_drive * 60 / (2 * pi * p_.wheel_radius);
-      if (rpm < p_.idle_rpm || rpm > p_.max_rpm) continue;
+      if (rpm < p_.idle_rpm || over_redline(rpm)) continue;
       if (std::abs(rpm - 2000) < best) { best = std::abs(rpm - 2000); selected = static_cast<int>(i) + 1; }
     }
     return selected;
   }
   double torque(double rpm) const {
+    if (over_redline(rpm)) return 0;
     auto hi = curve_.lower_bound(rpm);
     if (hi == curve_.begin()) return hi->second;
     if (hi == curve_.end()) return curve_.rbegin()->second;
     auto lo = std::prev(hi);
     return lo->second + (hi->second - lo->second) * (rpm - lo->first) / (hi->first - lo->first);
   }
-  std::pair<double, double> forces(double steer) const {
-    return {-p_.cf * ((s_.vy + p_.a * s_.yaw_rate) / s_.vx - steer),
-            -p_.cr * ((s_.vy - (p_.wheelbase - p_.a) * s_.yaw_rate) / s_.vx)};
+  void advance_motion(double start, double moving, double distance, double steer) {
+    const double loss = std::max(0.0, start - s_.vx);
+    // Mirror the speed grid in DynamicsModel._advance_motion.
+    const double segments = (steer || s_.vy || s_.yaw_rate) ? std::min(64., loss * 100) : 0.;
+    const int count = std::max(1, static_cast<int>(std::ceil(segments)));
+    double previous = 0;
+    double u = start;
+    for (int i = 0; i < count; ++i) {
+      const double end = i + 1 == count ? 1. : (i + 1) / segments;
+      const double h = moving * (end - previous);
+      previous = end;
+      const double v = s_.vx + loss * (1. - end);
+      const double dx = count == 1 ? distance : .5 * (u + v) * h;
+      const double y = s_.vy, r = s_.yaw_rate;
+      if (v > 0) integrate_lateral(v, steer, h);
+      else s_.vy = s_.yaw_rate = 0;
+      double turn = s_.yaw_rate * h;
+      if (u > v) turn += .5 * r * ((u - v) / u) * h;
+      const double mid = s_.heading + .5 * turn;
+      const double dy = .5 * (y + s_.vy) * h;
+      s_.position_x += dx * std::cos(mid) - dy * std::sin(mid);
+      s_.position_y += dx * std::sin(mid) + dy * std::cos(mid);
+      s_.heading += turn;
+      u = v;
+    }
+  }
+  void integrate_lateral(double v, double steer, double dt) {
+    const double b = p_.wheelbase - p_.a;
+    const double iz = p_.mass * p_.a * b;
+    double implicit_vy = 0, implicit_r = 0;
+    if (v < 1) {
+      // Backward Euler in [vy/v, r/v], matching integrate_lateral.
+      constexpr int steps = 16;
+      const double h = dt / steps;
+      const double cross = p_.a * p_.cf - b * p_.cr;
+      const double aa = v + h * (p_.cf + p_.cr) / p_.mass;
+      const double ab = h * (cross / p_.mass + v * v);
+      const double ba = h * cross / iz;
+      const double bb = v + h * (p_.a * p_.a * p_.cf + b * b * p_.cr) / iz;
+      const double det = aa * bb - ab * ba;
+      implicit_vy = s_.vy;
+      implicit_r = s_.yaw_rate;
+      for (int i = 0; i < steps; ++i) {
+        const double y = implicit_vy + h * p_.cf * steer / p_.mass;
+        const double z = implicit_r + h * p_.a * p_.cf * steer / iz;
+        implicit_vy = v * (bb * y - ab * z) / det;
+        implicit_r = v * (aa * z - ba * y) / det;
+      }
+    }
+    if (v > .5) {
+      const double rate = (p_.cf + p_.cr) / (p_.mass * v)
+        + (p_.a * p_.a * p_.cf + b * b * p_.cr) / (iz * v);
+      const int n = std::max(1, static_cast<int>(std::ceil(dt * rate / .2)));
+      const double h = dt / n;
+      for (int i = 0; i < n; ++i) {
+        const auto [fyf, fyr] = forces(steer, v);
+        s_.vy += h * ((fyf + fyr) / p_.mass - v * s_.yaw_rate);
+        s_.yaw_rate += h * (p_.a * fyf - b * fyr) / iz;
+      }
+    }
+    if (v < 1) {
+      const double w = std::max(0., 2 * v - 1);
+      s_.vy = implicit_vy + w * (s_.vy - implicit_vy);
+      s_.yaw_rate = implicit_r + w * (s_.yaw_rate - implicit_r);
+    }
+  }
+  std::pair<double, double> forces(double steer, double v) const {
+    return {-p_.cf * ((s_.vy + p_.a * s_.yaw_rate) / v - steer),
+            -p_.cr * ((s_.vy - (p_.wheelbase - p_.a) * s_.yaw_rate) / v)};
   }
 };
 }  // namespace vehicle_dynamics

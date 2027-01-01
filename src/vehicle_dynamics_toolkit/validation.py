@@ -1,7 +1,7 @@
 """Legacy scalar summaries. Only aligned, externally measured traces can score a car."""
 
 from .lateral_dynamics import calc_understeer_gradient
-from .physical_validation import physics_report
+from .verification.physical_validation import physics_report
 from .vehicle import Vehicle, calc_braking_distance, simulate_acceleration
 
 PUBLISHED_SPECIFICATIONS = {

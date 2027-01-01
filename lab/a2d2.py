@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from vehicle_dynamics_toolkit.trace_validation import SI_UNITS, compare_measured_trace
+from vehicle_dynamics_toolkit.verification.trace_validation import SI_UNITS, compare_measured_trace
 
 from .a2d2_source import ARCHIVES, BASE_URL, load_recording
 from .road_test import (

@@ -59,6 +59,17 @@ Neither estimates a verified actuator latency.
 
 ## Record transfer
 
+The retrospective matched comparator uses the same 24,066 calibration
+samples above 1 m/s as VDT, the same measured longitudinal acceleration,
+candidate delays and nonnegative gain/loss rules. It fits net acceleration
+directly. VDT accounts for resistance before fitting wheel force. Both
+select their own delay. The linear fit selects 5 steps and VDT selects 15.
+The linear RMSE becomes 0.969 m/s with 29 peak misses. VDT minus linear
+has a paired interval of [−0.1723, −0.0824] m/s on the same two drives.
+This controls the observation set and target but does not separate the
+effects of changing targets, constraints and sampling in the two linear fits.
+Only the original split includes this comparator.
+
 Fit one complete recording at a time, test each other recording separately.
 Only the first row uses the original evaluation split. B and C were previously
 inspected, and training on them is exploratory. Never pool these six cells.

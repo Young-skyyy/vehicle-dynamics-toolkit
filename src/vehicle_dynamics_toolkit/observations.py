@@ -14,7 +14,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 
-from .can_bus import CANFrame
+from .network.can_bus import CANFrame
 
 ENGINE_ID = 0x0C9
 PERIOD_S = 0.01

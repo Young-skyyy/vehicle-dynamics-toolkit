@@ -50,24 +50,19 @@ _NORMALIZED_TORQUE_TURBO = {
 
 def _make_default_torque_curve(max_torque_nm: float, idle_rpm: float = 800,
                                 max_rpm: float = 6000,
-                                engine_type: str = "na") -> dict[int, float]:
+                                engine_type: str = "na") -> dict[float, float]:
     """从归一化曲线 + 最大扭矩生成外特性扭矩曲线 (rpm → Nm)。"""
     tq_map = _NORMALIZED_TORQUE_NA if engine_type == "na" else _NORMALIZED_TORQUE_TURBO
-    curve = {}
-    for rpm, ratio in tq_map.items():
-        if idle_rpm <= rpm <= max_rpm:
-            curve[rpm] = round(ratio * max_torque_nm, 1)
-    # 确保怠速和红线在曲线里
-    idle_ratio = tq_map.get(int(idle_rpm), tq_map[min(tq_map.keys(), key=lambda k: abs(k - idle_rpm))])
-    redline_ratio = tq_map.get(int(max_rpm), tq_map[min(tq_map.keys(), key=lambda k: abs(k - max_rpm))])
-    if idle_rpm not in curve:
-        curve[int(idle_rpm)] = round(idle_ratio * max_torque_nm, 1)
-    if max_rpm not in curve:
-        curve[int(max_rpm)] = round(redline_ratio * max_torque_nm, 1)
+    # Match the native plant even for fractional limits and torque ratings.
+    curve = {rpm: ratio * max_torque_nm for rpm, ratio in tq_map.items()
+             if idle_rpm <= rpm <= max_rpm}
+    for endpoint in (idle_rpm, max_rpm):
+        closest = min(tq_map, key=lambda rpm: abs(rpm - endpoint))
+        curve[endpoint] = tq_map[closest] * max_torque_nm
     return dict(sorted(curve.items()))
 
 
-def _interp_torque_curve(rpm: float, curve: dict[int, float]) -> float:
+def _interp_torque_curve(rpm: float, curve: dict[float, float]) -> float:
     """在扭矩曲线中线性插值，返回对应转速的扭矩 (Nm)。"""
     rpms = list(curve.keys())
     if rpm <= rpms[0]:
@@ -82,7 +77,7 @@ def _interp_torque_curve(rpm: float, curve: dict[int, float]) -> float:
 
 
 def get_engine_torque(rpm: float, throttle: float,
-                      torque_curve: dict[int, float]) -> float:
+                      torque_curve: dict[float, float]) -> float:
     """返回发动机在当前转速和油门开度下的输出扭矩 (Nm)。
 
     Args:
@@ -114,7 +109,7 @@ class Vehicle:
                  trans_efficiency: float = 0.90,
                  fuel_density_gl: float = 740,
                  fuel_type: str = "gasoline",
-                 torque_curve: dict[int, float] | None = None,
+                 torque_curve: dict[float, float] | None = None,
                  engine_type: str = "na",  # "na"=自然吸气 / "turbo"=涡轮增压
                  # 横向动力学参数
                  wheelbase_m: float | None = None,
@@ -132,6 +127,32 @@ class Vehicle:
                  pacejka_C_r: float | None = None,
                  pacejka_D_r: float | None = None,
                  pacejka_E_r: float | None = None):
+        positive = (mass_kg, power_kw, max_torque_nm, idle_rpm, max_rpm, final_drive,
+                    wheel_radius_m, trans_efficiency, fuel_density_gl)
+        optional = (wheelbase_m, cg_to_front_m, cornering_stiffness_f, cornering_stiffness_r,
+                    yaw_inertia, pacejka_B_f, pacejka_C_f, pacejka_D_f,
+                    pacejka_B_r, pacejka_C_r, pacejka_D_r)
+        if any(not math.isfinite(v) or v <= 0 for v in positive) or any(
+            v is not None and (not math.isfinite(v) or v <= 0) for v in optional
+        ):
+            raise ValueError("vehicle dimensions, ratings and stiffness must be positive and finite")
+        if any(not math.isfinite(v) or v < 0 for v in (drag_coeff, frontal_area_m2)):
+            raise ValueError("drag coefficient and area must be finite and non-negative")
+        if any(v is not None and not math.isfinite(v) for v in (pacejka_E_f, pacejka_E_r)):
+            raise ValueError("finite tire curvature factors required")
+        if trans_efficiency > 1 or idle_rpm >= max_rpm or engine_type not in ("na", "turbo"):
+            raise ValueError("invalid powertrain parameters")
+        if cg_to_front_m is not None and cg_to_front_m >= (wheelbase_m or 2.65):
+            raise ValueError("center of gravity must lie between axles")
+        if gear_ratios is not None and (not gear_ratios or any(
+            not math.isfinite(g) or g <= 0 for g in gear_ratios
+        )):
+            raise ValueError("positive finite gear ratios required")
+        if torque_curve is not None and (not torque_curve or any(
+            not math.isfinite(rpm) or rpm < 0 or not math.isfinite(torque) or torque < 0
+            for rpm, torque in torque_curve.items()
+        )):
+            raise ValueError("non-negative finite torque curve required")
         self.name: str = name
         self.mass: float = mass_kg
         self.power: float = power_kw * 1000          # 发动机功率（W）
@@ -142,15 +163,15 @@ class Vehicle:
         self.max_torque: float = max_torque_nm       # 发动机最大扭矩（Nm）
         self.idle_rpm: float = idle_rpm
         self.max_rpm: float = max_rpm
-        self.gear_ratios: list[float] = gear_ratios or [3.55, 2.11, 1.42, 1.00, 0.78]
+        self.gear_ratios: list[float] = list(gear_ratios) if gear_ratios is not None else [3.55, 2.11, 1.42, 1.00, 0.78]
         self.final_drive: float = final_drive        # 主减速比
         self.wheel_radius: float = wheel_radius_m    # 轮胎滚动半径（m）
         self.trans_efficiency: float = trans_efficiency  # 传动效率
         self.fuel_density: float = fuel_density_gl   # 燃油密度（g/L），汽油 740，柴油 840
         self.fuel_type: str = fuel_type
         # 发动机外特性扭矩曲线 {rpm: Nm}，未提供时根据 max_torque 自动生成
-        self.torque_curve: dict[int, float] = (
-            torque_curve or
+        self.torque_curve: dict[float, float] = (
+            dict(sorted(torque_curve.items())) if torque_curve is not None else
             _make_default_torque_curve(max_torque_nm, idle_rpm, max_rpm, engine_type)
         )
         # 横向动力学参数
@@ -186,19 +207,30 @@ class Vehicle:
         self.pacejka_B_r: float = pacejka_B_r or (self.cornering_stiffness_r / (self.pacejka_C_r * self.pacejka_D_r))
         self.pacejka_E_r: float = pacejka_E_r or 0.0
 
+    def over_redline(self, rpm: float) -> bool:
+        # Allow roundoff at the exact speed boundary, including km/h conversion.
+        return rpm > self.max_rpm * (1 + 1e-12)
+
     def select_gear(self, speed_kmh: float) -> int:
         """根据车速选择合适档位（简化的经济性换挡策略）"""
-        if speed_kmh <= 0:
+        if not math.isfinite(speed_kmh) or speed_kmh < 0:
+            raise ValueError("speed must be finite and non-negative")
+        if speed_kmh == 0:
             return 0
         speed_ms = speed_kmh * KMH_TO_MS
         # 目标发动机转速 1500-2500 RPM 为经济区间
         target_rpm = 2000
+        # No eligible gear: slip at launch, retain the tallest ratio at overspeed.
+        tallest = min(self.gear_ratios)
+        top_rpm = speed_ms * tallest * self.final_drive * 60 / (2 * math.pi * self.wheel_radius)
+        if self.over_redline(top_rpm):
+            return self.gear_ratios.index(tallest) + 1
         best_gear = 1
         best_diff = float("inf")
         for g, ratio in enumerate(self.gear_ratios, start=1):
             rpm = speed_ms * ratio * self.final_drive / (2 * math.pi * self.wheel_radius) * 60
             # 不能低于怠速，不能高于红线
-            if rpm < self.idle_rpm or rpm > self.max_rpm:
+            if rpm < self.idle_rpm or self.over_redline(rpm):
                 continue
             diff = abs(rpm - target_rpm)
             if diff < best_diff:
@@ -305,6 +337,10 @@ def calc_wheel_force(vehicle: Vehicle, speed_ms: float,
     if not math.isfinite(speed_ms) or speed_ms < 0:
         raise ValueError("speed_ms must be finite and non-negative")
     speed_kmh = speed_ms * MS_TO_KMH
+    if not math.isfinite(throttle):
+        raise ValueError("finite throttle required")
+    if type(gear_override) is not int or gear_override < 0:
+        raise ValueError("gear_override must be zero or a positive gear number")
     gear = gear_override if gear_override > 0 else vehicle.select_gear(speed_kmh)
     # Simplified slipping clutch: first gear and idle torque at standstill.
     # This supplies launch torque without inventing a nonzero initial speed.
@@ -323,7 +359,10 @@ def calc_wheel_force(vehicle: Vehicle, speed_ms: float,
     engine_rpm = wheel_rps * total_ratio * 60
 
     # 扭矩查曲线
-    engine_torque = get_engine_torque(engine_rpm, throttle, vehicle.torque_curve)
+    if vehicle.over_redline(engine_rpm):
+        return 0.0
+    # Slipping clutch below idle, including custom curves with sub-idle knots.
+    engine_torque = get_engine_torque(max(vehicle.idle_rpm, engine_rpm), throttle, vehicle.torque_curve)
 
     # 轮端扭矩和驱动力
     wheel_torque = engine_torque * total_ratio * vehicle.trans_efficiency
@@ -339,6 +378,8 @@ def calc_acceleration(vehicle: Vehicle, speed_ms: float,
     """
     resistance = calc_resistance(vehicle, speed_ms)
     wheel_force = calc_wheel_force(vehicle, speed_ms, throttle, gear_override)
+    if not math.isfinite(brake):
+        raise ValueError("finite brake required")
     brake_force = max(0.0, min(1.0, brake)) * vehicle.mass * G * 0.8
     acceleration = (wheel_force - resistance - brake_force) / vehicle.mass
     # Resistive forces cannot propel a stationary car backwards.
@@ -358,6 +399,8 @@ def simulate_acceleration(vehicle: Vehicle, target_speed_kmh: float = 100,
     speed = 0.0
     distance = 0.0
     time_elapsed = 0.0
+    # This sprint benchmark deliberately holds each gear to 92% redline.
+    # The real-time plant uses the economy selector, even at full throttle.
     gear = 1
     shift_rpm = vehicle.max_rpm * 0.92  # 92% 红线换挡
 

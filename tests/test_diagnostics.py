@@ -70,3 +70,37 @@ def test_consistency_with_original_and_longitudinal():
     for name, n in {"vdt": vx["peak"], **vx["peak_after"]}.items():
         assert ref["models"][name]["windows_over_peak"] == n
     assert "/*REPORT*/" not in diag.render(s, [])
+
+
+def test_held_controls_and_current_yaw_replay_with_resets():
+    from lab.road_test import Drive, PedalMap, q7_proxy, replay
+    from vehicle_dynamics_toolkit.simulation import DynamicsModel
+
+    n = 2 * STEPS + 1
+    time = np.r_[0, np.cumsum(np.resize([19000, 21000], n - 1))]
+    observed = np.zeros((n, 4))
+    observed[0, :2] = (0.48, 0.03)
+    observed[STEPS, :2] = (0.62, -0.04)
+    pedal = np.zeros(n)
+    pedal[STEPS - 15] = 1
+    steer = np.zeros(n)
+    steer[0], steer[STEPS], steer[-1] = 0.1, -0.1, 0.3
+    drive = Drive(time, observed, pedal, np.zeros(n), steer)
+    commands = PedalMap(1, 0, 0, 15).controls(drive)
+    assert np.flatnonzero(commands[:, 0]).tolist() == [STEPS]
+    run = replay(drive, commands)
+    assert run.measured[0, -1, 0] == 0.62
+    for w in range(2):
+        start = w * STEPS
+        model = DynamicsModel(q7_proxy(), observed[start, 0])
+        model.state.yaw_rate = observed[start, 1]
+        model.state.vy = model.vehicle.cg_to_rear * model.state.yaw_rate
+        state = model.step(0.019, float(w), 0, steer[start])
+        np.testing.assert_allclose(run.predicted[w, 0], [state[k] for k in FIELDS])
+    reproduced = diag.yaw_at_speed(drive, run.predicted[:, :, 0])
+    np.testing.assert_allclose(reproduced, run.predicted[:, :, 1], atol=1e-10, rtol=0)
+    old = diag.yaw_at_speed(drive, run.predicted[:, :, 0], historical=True)
+    assert old[0, 0] == pytest.approx(run.predicted[0, 0, 0] * np.tan(0.1) / q7_proxy().wheelbase)
+    assert not np.allclose(old, reproduced)
+    commands[-1] = 0
+    np.testing.assert_array_equal(replay(drive, commands).predicted, run.predicted)

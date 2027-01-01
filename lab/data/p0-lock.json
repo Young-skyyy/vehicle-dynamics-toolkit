@@ -1,0 +1,46 @@
+{
+  "pedal_map": {
+    "throttle_gain": 0.8803724560595475,
+    "lift_deceleration": 0.4406962130237139,
+    "pressure_gain": 0.09449920488140916,
+    "lag_steps": 15
+  },
+  "blind_members": {
+    "20180925101535": "826453eef78c6adb5eff29b1ed9265f7dd5bc32bc9ccb37fa2d746fa7193cad3",
+    "20181107132300": "f1dd6e8136418454681d2e18ac6b64cc06328ef27a0d62e914774c3613884249",
+    "20181108084007": "b8ed4925fb3b85aa40bd269953867c0b5313c48b0522f6d050cc3abc209bb53d"
+  },
+  "development": {
+    "20180810150607": "2f8f33caf40c170baaa59b326beb682295d2cc6701393ef63aa66fbba8b46ec6",
+    "20190401121727": "a6f53677c41fb1cc1ca6b2b150f89b856c80640033eebfcc5811f9afae70f6d6",
+    "20190401145936": "ca7d15550dc84c14e70ac0102f0cca9dc5cfbcb849ea2ae386af39f7794081c0"
+  },
+  "excluded_pilot": "20180807145028",
+  "limits": {
+    "vx": {
+      "rmse": 1.0,
+      "max_abs_error": 3.0
+    },
+    "yaw_rate": {
+      "rmse": 0.05,
+      "max_abs_error": 0.2
+    },
+    "ax": {
+      "rmse": 0.6,
+      "max_abs_error": 3.0
+    },
+    "ay": {
+      "rmse": 0.6,
+      "max_abs_error": 3.0
+    }
+  },
+  "source_sha256": {
+    "lab/p0.py": "33dcee29e32b9f9baff2c3cad17f68af0625d8ee114818fef0a44dd89c044bf4",
+    "lab/p0_download.py": "28bba70d4f78870a1d7e62f21555f4c53b02a5cddd703d1b95b63f158d8486fe",
+    "lab/road_test.py": "8ce31feb8e9b015d60fcc6cbe7b379f27710720dfbdc97babbda6d6008793aca",
+    "lab/a2d2_source.py": "7acd8f4f807e0babeeb271cc2d8d4d63257b5aaa4e847ef24f42da5d244d853e",
+    "src/vehicle_dynamics_toolkit/vehicle.py": "714e59783996bc9bd6aa9f45e1bff0ccb0b264f85d6cb5a60bfbcedefe7f67d4",
+    "src/vehicle_dynamics_toolkit/simulation.py": "8b6e128e2ba3d868ea4eebad1e687bfd2747b153de75df25c133c89797c13573",
+    "src/vehicle_dynamics_toolkit/lateral_dynamics.py": "f83c3f148e4de30cdd82683a73a169b986e6c479bf3da6017669a09e641c1de7"
+  }
+}

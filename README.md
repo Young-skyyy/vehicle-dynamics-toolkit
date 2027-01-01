@@ -8,6 +8,132 @@ Replay a real Audi Q7 e-tron through a vehicle model, compare steering controlle
 
 [Compare speed models](#how-well-does-the-model-replay-speed) · [Inspect failure windows](docs/diagnostics.md) · [Reproduce the experiments](#reproduce-the-experiments)
 
+## Run VDT
+
+Install with `python -m pip install .` using Python 3.10 or newer.
+You can replace `vdt` with `python -m vehicle_dynamics_toolkit`.
+
+```sh
+vdt steer
+vdt steer --speed 8 --length 30 --gain 1.5 --mode limited --save comparison.png
+vdt physics
+vdt showcase --no-plot
+```
+
+| Command | What it checks |
+|---|---|
+| `steer` | Compare Stanley and two Pure Pursuit lookaheads with ideal and constrained steering. The table includes both modes. Use `--show` for a window. |
+| `physics` | Check the equations against analytical solutions. Real-car accuracy requires separate measurements. |
+| `showcase` | Run the 20 s vehicle, CAN and UDS scenario. Add `--with-fmu` for native parity. |
+| `trace --reference measured.csv --actual simulated.csv --metadata metadata.json` | Compare aligned SI signals with caller-supplied provenance and limits. Mismatched timestamps fail the comparison. |
+
+## Compare yaw with the same speed and steering
+
+From the project root after installation, choose a fresh output file.
+
+```sh
+vdt replay --controls examples/paired-yaw.csv --config examples/paired-yaw.json --output yaw.json
+```
+
+The synthetic five-second example uses a kinematic reference, yaw rate = vx × tan(steer) / 2.65.
+It checks the calculation only. In `scores`, expect yaw RMSE near 0.018381 rad/s for the installed
+legacy model and 0.018927 rad/s for static-load planar. Both use the reference sedan with zero
+pedals and road loads disabled. This is a speed-conditioned comparison, not a free speed forecast.
+
+Supply one continuous CSV in exactly this order: `t,vx,steer,yaw_rate` (seconds, CG m/s,
+front road-wheel radians, rad/s, positive left). Use increasing nonnegative times at most
+0.1 s apart, vx ≥ 2 and |steer| ≤ 0.7. Set initial lateral velocity in m/s in the JSON.
+The first yaw sample initializes both models. Each row supplies speed and steering until
+the next timestamp, whose yaw is scored without resetting the prediction. The final row
+ends the last interval. The report lists both predictions, reference, equal-sample RMSE
+and peak absolute error. This sample convention differs from pedal replay end times.
+
+For a configured vehicle, keep the same command and use this JSON form.
+
+```json
+{"plant":"paired-yaw","initial":{"vy":0},"planar":{"mu":1.0},
+ "vehicle":{"name":"Example","mass_kg":1900,"power_kw":100,
+            "drag_coeff":0.32,"rolling_coeff":0.015}}
+```
+
+Supply Vehicle constructor fields plus rolling_coeff. Explicit drag_coeff, rolling_coeff
+and planar mu are required. Use CSV header `dt,vx,steer,yaw_rate,throttle,brake`.
+Each row holds the normalized pedals (0 to 1) and steering for exactly dt seconds
+(0 < dt <= 0.1). The last row has dt=0 and supplies the final yaw observation.
+Time starts at zero, vx may reach zero, and other units and scoring are unchanged.
+Only vx is reset during the window. Use one invocation per window. Input conversion,
+sensor alignment and window selection remain the caller's responsibility.
+
+### Export local logs from the source checkout
+
+Run in the project root with a fresh output directory per command. The lab adapter
+is source-only. The synthetic example needs only the base install.
+
+```sh
+python -m pip install .
+python -m lab.export_paired --synthetic --output sample
+vdt replay --controls sample/synthetic-0.csv --config sample/synthetic-0.json --output sample/score.json
+```
+
+For locally licensed logs, supply the directory containing the two A2D2 test bus
+tar files or all nine KIT dynamic_driving_asphalt_a_1.mat through _9.mat files.
+
+```sh
+python -m lab.export_paired --audi AUDI_BUS_DIR --output audi-windows
+python -m pip install ".[kit-replay]"
+python -m lab.export_paired --ioniq KIT_MAT_DIR --output kit-windows
+```
+
+To replay every listed window in one process, use a fresh output directory.
+For example, after the synthetic export above, run:
+
+```sh
+vdt replay --manifest sample/manifest.json --output sample-results
+```
+
+Each window keeps its full single-run JSON under its own stem. The batch uses
+the CSV and JSON beside the manifest, rejects duplicate or missing inputs and
+never reuses an output directory. A failed run exits nonzero and may leave partial
+results. Require a successful exit and a valid `complete.json` listing all completed
+stems. Use a stable local export directory, with no concurrent writers.
+
+Only a completed export has a manifest. Keep outputs private. Audi verifies pinned archive hashes.
+KIT records observed hashes only. Its derived speed diagnostics never feed the model.
+Offline alignment, window selection and checks inspect complete records. KIT rejects
+whole windows below 2 m/s or beyond 0.7 rad including both endpoints. Its CG speed
+depends on measured yaw. This comparison does not establish online prediction accuracy.
+
+## Plug in a steering controller
+
+```python
+from vehicle_dynamics_toolkit.control import LaneChange, PurePursuit, Stanley, metrics
+
+def controllers(gain):
+    return {"Stanley": Stanley(gain=gain), "Pursuit": PurePursuit(4)}
+
+case = LaneChange(speed=12, length=24)
+path, runs = case.run(controllers)
+for name, trace in runs["limited"].items():
+    print(name, metrics(trace, case.length))
+```
+
+Replace any controller with a callable accepting `(state, path)` and returning
+the desired front-wheel angle in radians, positive left. Each 10 ms step provides
+the rear-axle pose, speed, yaw rate, wheelbase and previously applied steering.
+The factory runs once per mode so each controller starts fresh. Both modes
+use the same rear-axle error metric and observe eight seconds after nominal exit.
+
+Copy [the comparison](examples/compare_steering.py) and [controller import](examples/stanley.py)
+together after installation. On Windows, `run_steering.cmd` launches the example.
+
+### Code map
+
+- [Vehicle plant](src/vehicle_dynamics_toolkit/simulation.py) integrates the vehicle. [Control](src/vehicle_dynamics_toolkit/control) owns steering, paths and experiment scheduling.
+- [Network](src/vehicle_dynamics_toolkit/network) handles CAN, DBC and ISO-TP. [Diagnostics](src/vehicle_dynamics_toolkit/diagnostics) connects ECU state to UDS and CAN.
+- [Verification](src/vehicle_dynamics_toolkit/verification) evaluates signals. [Presentation](src/vehicle_dynamics_toolkit/presentation) displays results. [Lab](lab) contains dataset-specific experiments and the browser viewer.
+
+Existing flat imports, script entry points and `python -m vehicle_dynamics_toolkit` without arguments remain supported.
+
 ## Interactive vehicle lab
 
 **[Audi road test](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=validation)** · **[Steering delay](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?speed=12&length=24&steering=limited&play=1)** · **[US-101 car following](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=following&episode=1&model=fitted&play=1)** · **[CAN bit flip](https://young-skyyy.github.io/vehicle-dynamics-toolkit/?mode=bus&fault=bit_flip)** · [Open paused](https://young-skyyy.github.io/vehicle-dynamics-toolkit/)
@@ -83,9 +209,10 @@ We calibrated on one Audi A2D2 recording and replayed two others in **332 five-s
 | Hold initial speed | 1.362 | 2.172 | 58 |
 | Hold initial acceleration | 1.401 | 2.583 | 66 |
 | Fitted linear model | 0.842 | 1.318 | 17 |
+| Linear model fitted on VDT's moving IMU samples | 0.969 | 1.540 | 29 |
 | VDT | 0.840 | 1.352 | 28 |
 
-The linear model and VDT nearly tie across all 83,000 samples. The linear model has fewer peak violations. The paired 95% bootstrap interval for the pooled RMSE difference (VDT minus linear) spans −0.040 to +0.034 m/s. These two drives give no clear overall winner. [See the identification method and cross-record comparisons](docs/longitudinal.md).
+The speed-change fit nearly ties VDT across 83,000 samples. The paired 95% bootstrap interval for VDT minus that fit spans −0.040 to +0.034 m/s. With the same moving IMU observations and sign constraints as VDT, the linear fit trails VDT (interval −0.172 to −0.082 m/s). The comparison depends on calibration. Both checks reuse the same two drives. [See the identification method and cross-record comparisons](docs/longitudinal.md).
 
 ### Where do errors concentrate?
 

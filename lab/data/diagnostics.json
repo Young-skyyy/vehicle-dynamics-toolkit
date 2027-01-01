@@ -86,6 +86,7 @@
       }
     }
   },
+  "yaw_peak_with_measured_speed": 0,
   "drives": {
     "20190401121727": {
       "windows": 183,

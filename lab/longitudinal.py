@@ -20,6 +20,8 @@ from .road_test import (
     PedalMap,
     align,
     calibrate,
+    calibration_data,
+    profile,
     replay,
 )
 
@@ -67,6 +69,31 @@ def fit_linear(drive):
     }
 
 
+def fit_matched(drive):
+    """Same moving rows, IMU observations, lag grid and sign rules as VDT."""
+    idx, _, _ = calibration_data(drive)
+    designs = {
+        lag: np.column_stack(
+            (
+                drive.pedal[idx - lag],
+                -np.ones(len(idx)),
+                -np.maximum(drive.pressure_bar[idx], 0),
+            )
+        )
+        for lag in LAGS
+    }
+    # Net acceleration has no separate drag term in this comparator.
+    params, curve = profile(designs, drive.observed[idx, 2])
+    return {
+        "samples": len(idx),
+        "pedal_mps2": params.throttle_gain,
+        "intercept_mps2": -params.lift_deceleration,
+        "pressure_mps2_per_bar": params.pressure_gain,
+        "lag_steps": params.lag_steps,
+        "train_rmse_mps2": curve,
+    }
+
+
 def baselines(drive, fit):
     n = (len(drive.time_us) - 1) // STEPS
     if not n:
@@ -107,6 +134,8 @@ def variants_for(model, *, ablate):
 
 def errors(drive, fit, *, ablate):
     predictions = baselines(drive, fit["linear"])
+    if "matched_imu" in fit:
+        predictions["matched_imu"] = baselines(drive, fit["matched_imu"])["linear"]
     model = PedalMap(**fit["plant"])
     for name, variant in variants_for(model, ablate=ablate).items():
         run = replay(drive, variant.controls(drive))
@@ -196,6 +225,8 @@ def study(drives):
     for train in RECORDS:
         source = drives[train]
         fit = {"plant": asdict(calibrate(source)), "linear": fit_linear(source)}
+        if train == CALIBRATION:
+            fit["matched_imu"] = fit_matched(source)
         fits[train] = fit
         transfer[train] = {}
         for test in RECORDS:
@@ -225,6 +256,12 @@ def study(drives):
         "primary_pooled": summarize(pooled),
         "primary_by_start": attribution(pooled, initial),
         "primary_paired": paired_interval(primary),
+        "matched_paired": paired_interval(
+            {
+                k: {"vdt": e["vdt"], "linear": e["matched_imu"]}
+                for k, e in primary.items()
+            }
+        ),
     }
 
 

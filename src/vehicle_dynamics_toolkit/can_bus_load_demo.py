@@ -51,7 +51,7 @@ ECUS = [
 ]
 
 
-from .can_codec import frame_bits
+from .network.can_codec import frame_bits
 
 
 # 2. 负载计算（纯计算，不打印）

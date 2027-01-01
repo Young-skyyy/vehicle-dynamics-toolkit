@@ -27,6 +27,7 @@ on:
       - "src/vehicle_dynamics_toolkit/kinematics.py"
       - "src/vehicle_dynamics_toolkit/lateral_dynamics.py"
       - "src/vehicle_dynamics_toolkit/trace_validation.py"
+      - "src/vehicle_dynamics_toolkit/verification/**"
       - "tests/road_browser.cjs"
       - ".github/workflows/road-test.yml"
 

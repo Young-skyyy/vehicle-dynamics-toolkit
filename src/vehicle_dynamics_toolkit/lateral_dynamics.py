@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 横向动力学 —— 自行车模型（Bicycle Model）
 从直线运动扩展到平面转向：侧偏角、横摆角速度、不足/过度转向
@@ -8,8 +7,10 @@ from __future__ import annotations
 
 import math
 
-from .vehicle import G, KMH_TO_MS, _validate_time_grid
-from .vehicle import Vehicle
+from .vehicle import KMH_TO_MS, G, Vehicle, _validate_time_grid
+
+# Illustrative small-angle screen, independent of numerical convergence.
+SLIP_SCREEN_DEG = 5.0
 
 
 def calc_slip_angles(vehicle: Vehicle, vx_ms: float, vy_ms: float,
@@ -59,14 +60,7 @@ def calc_pacejka_lateral_force(B: float, C: float, D: float, E: float,
 
 def calc_pacejka_cornering_forces(vehicle: Vehicle, alpha_f: float,
                                    alpha_r: float) -> tuple[float, float]:
-    """Pacejka 魔术公式轮胎模型: 前后轴侧向力 (N)。
-
-    返回的 Fy 为带符号的侧向力：
-    - 侧偏角 > 0（正侧向滑动）→ Fy > 0（力与 α 同向）
-    - 公式本身输出 magnitude，这里根据 α 的符号赋予方向。
-    """
-    # Pacejka 公式的输入是侧偏角的绝对值，输出是力的大小
-    # 侧向力方向与侧偏角同向（在 SAE 坐标系中）
+    """Return restoring axle forces, opposite to the signed slip near zero."""
     Fyf_mag = calc_pacejka_lateral_force(
         vehicle.pacejka_B_f, vehicle.pacejka_C_f,
         vehicle.pacejka_D_f, vehicle.pacejka_E_f, alpha_f)
@@ -225,10 +219,17 @@ def simulate_step_steer(vehicle: Vehicle, vx_kmh: float,
     steps = max(1, math.ceil(duration_s / dt - 1e-12)) if duration_s > 0 else 0
     for index in range(steps + 1):
         t = min(index * dt, duration_s) if index < steps else duration_s
-        dvy, _ = _step_derivatives(
+        dvy, dr = _step_derivatives(
             vehicle, vx, vy, r, delta, m, Iz, a, b, Cf, Cr, tire_model)
+        # At large angles these are linearized slip proxies, not geometric angles.
+        slip = (max(map(abs, calc_slip_angles(vehicle, vx, vy, r, delta)))
+                if vx > 0 else None)
         history.append({
             "time": round(t, 4),
+            "dvy_ms2": dvy,
+            "yaw_acc_rad_s2": dr,
+            "axle_slip_deg": math.degrees(slip) if slip is not None else None,
+            "abs_vy_over_vx": abs(vy) / vx if vx > 0 else None,
             "vy": round(vy, 6),
             "yaw_rate_rad": round(r, 6),
             "yaw_rate_deg": round(math.degrees(r), 3),
@@ -256,8 +257,35 @@ def integrate_lateral(vehicle: Vehicle, vx: float, vy: float, r: float,
     m, iz = vehicle.mass, vehicle.yaw_inertia
     a, b = vehicle.cg_to_front, vehicle.cg_to_rear
     cf, cr = vehicle.cornering_stiffness_f, vehicle.cornering_stiffness_r
+    # Below 1 m/s the linear tire equations become stiff. Solve backward
+    # Euler for [vy/vx, r/vx] to avoid division by a vanishing forward speed.
+    # Blend numerical solutions of the same ODE across 0.5 .. 1 m/s.
+    implicit = None
+    if vx < 1 and method == "euler" and tire_model == "linear":
+        # Fixed work even as vx tends to zero. Reuse the same 2x2 inverse
+        # for all held-input substeps to resolve the tire relaxation transient.
+        steps = 16
+        h = dt / steps
+        cross = a * cf - b * cr
+        aa = vx + h * (cf + cr) / m
+        ab = h * (cross / m + vx * vx)
+        ba = h * cross / iz
+        bb = vx + h * (a * a * cf + b * b * cr) / iz
+        det = aa * bb - ab * ba
+        lateral, yaw = vy, r
+        for _ in range(steps):
+            y = lateral + h * cf * delta / m
+            z = yaw + h * a * cf * delta / iz
+            lateral = vx * (bb * y - ab * z) / det
+            yaw = vx * (aa * z - ba * y) / det
+        implicit = lateral, yaw
+        if vx <= 0.5:
+            return implicit
     rate = (cf + cr) / (m * vx) + (a * a * cf + b * b * cr) / (iz * vx)
-    steps = max(1, math.ceil(dt * rate / 0.2))
+    required = dt * rate / 0.2
+    if not math.isfinite(required) or required > 100_000:
+        raise ValueError("Explicit lateral step exceeds 100000 substeps; reduce dt or use linear Euler")
+    steps = max(1, math.ceil(required))
     h = dt / steps
 
     def derivatives(y: float, yaw: float) -> tuple[float, float]:
@@ -274,6 +302,10 @@ def integrate_lateral(vehicle: Vehicle, vx: float, vy: float, r: float,
         else:
             vy += h * k1y
             r += h * k1r
+    if implicit is not None:
+        w = 2 * vx - 1
+        vy = implicit[0] + w * (vy - implicit[0])
+        r = implicit[1] + w * (r - implicit[1])
     return vy, r
 
 
@@ -324,24 +356,53 @@ def calc_steady_cornering_table(vehicle: Vehicle) -> list[dict]:
 def calc_step_steer_response(vehicle: Vehicle, vx_kmh: float = 80,
                              steer_deg: float = 3,
                              tire_model: str = "linear",
-                             method: str = "euler") -> dict:
+                             method: str = "euler", *,
+                             duration_s: float = 3) -> dict:
     """阶跃转向瞬态响应，返回结构化数据。
 
     Args:
         tire_model: "linear" 或 "pacejka"
         method:     积分方法 "euler" 或 "rk4"
     """
-    history = simulate_step_steer(vehicle, vx_kmh, steer_deg, duration_s=3,
+    history = simulate_step_steer(vehicle, vx_kmh, steer_deg, duration_s=duration_s,
                                    tire_model=tire_model, method=method)
-    result = calc_steady_state_cornering(vehicle, vx_kmh, steer_deg)
+    # Check both state derivatives before rounding. A nearly constant yaw
+    # rate can coexist with substantial lateral velocity drift.
+    tail = [row for row in history if row["time"] >= duration_s - 0.5 - 1e-9]
+    peak_dvy = max(abs(row["dvy_ms2"]) for row in tail)
+    peak_dr = max(abs(row["yaw_acc_rad_s2"]) for row in tail)
+    settled = duration_s >= 0.5 and peak_dvy <= 1e-3 and peak_dr <= 1e-3
+    peak_slip = max((row["axle_slip_deg"] for row in history
+                     if row["axle_slip_deg"] is not None), default=None)
+    first_slip = next((row["time"] for row in history if row["axle_slip_deg"] is not None
+                       and row["axle_slip_deg"] > SLIP_SCREEN_DEG), None)
+    first_drift = next((row["time"] for row in history if row["abs_vy_over_vx"] is not None
+                        and row["abs_vy_over_vx"] > 1), None)
     final = history[-1]
     final_r = final["yaw_rate_deg"]
     final_ay = final["lateral_acc_g"]
+    if tire_model == "linear":
+        result = calc_steady_state_cornering(vehicle, vx_kmh, steer_deg)
+        source = "linear_equilibrium"
+        steady_r, steady_ay = result["yaw_rate_deg_s"], result["lateral_acc_g"]
+    elif settled:
+        source = "numerical_tail"
+        steady_r, steady_ay = final_r, final_ay
+    else:
+        source = "not_computed"
+        steady_r = steady_ay = None
 
     return {
         "history": history,
-        "steady_yaw_rate": result["yaw_rate_deg_s"],
-        "steady_lateral_acc": result["lateral_acc_g"],
+        "tail_settled": settled,
+        "peak_abs_slip_deg": peak_slip,
+        "first_slip_warning_s": first_slip,
+        "first_lateral_dominance_s": first_drift,
+        "tail_peak_dvy_ms2": peak_dvy,
+        "tail_peak_yaw_acc_rad_s2": peak_dr,
+        "steady_state_source": source,
+        "steady_yaw_rate": steady_r,
+        "steady_lateral_acc": steady_ay,
         "final_yaw_rate": final_r,
         "final_lateral_acc": final_ay,
         "tire_model": tire_model,

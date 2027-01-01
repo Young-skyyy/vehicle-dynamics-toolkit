@@ -75,6 +75,23 @@ model per window using observed errors.
 
 ## Regression checks
 
+Run `python -m reproduction.audit_windows --cache PATH` to audit timing,
+group stability and yaw sensitivity. The diagnostic first reproduces the
+plant yaw trace using its simulated endpoint speeds (absolute tolerance
+1e-10 rad/s). It then substitutes measured endpoint speed at every step
+while keeping steering, initial conditions and lateral integration unchanged.
+This changes the low-speed mode switch too. All 16 yaw peak violations
+disappear. Window 48 peaks at 0.03563 rad/s and 113 at 0.00663 rad/s.
+This is a retrospective intervention with information unavailable to an
+open-loop prediction. It neither validates the lateral model independently
+nor identifies a physical fault.
+
+Across seeds 0–9 the two clusters with most peak violations contain 29 of 36
+at k=6, but 24–32 when varying k from 4 to 8. Those clusters were selected
+after seeing errors. Treat them as navigation aids only. The 41 extra
+RMSE-only prompts cannot be labeled false alarms without independent
+fault annotations. Neither physical fault recall nor precision is known.
+
 ```bash
 python -m pytest -q tests/test_diagnostics.py
 node tests/diagnostics_browser.cjs
